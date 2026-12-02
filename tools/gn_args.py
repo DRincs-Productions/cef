@@ -362,6 +362,15 @@ def GetRecommendedDefaultArgs():
   # ANGLE's copy is built with DCHECKs on (angle_debug_layers_enabled), i.e.
   # in non-official builds such as the compile checks; it is a debug tool too.
   result['angle_enable_vulkan_validation_layers'] = False
+  # Browser-only features with GN switches (checked with gn gen; the other
+  # enterprise_* args are required by chrome/browser and need code changes):
+  # enterprise proxy, screenshot protection and telemetry reporting, Gemini in
+  # Chrome resources, structured metrics (telemetry; CEF sends none).
+  result['enterprise_proxy'] = False
+  result['enterprise_screenshot_protection'] = False
+  result['enterprise_telomere_reporting'] = False
+  result['enable_glic_internal_resources'] = False
+  result['structured_metrics_enabled'] = False
 
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
