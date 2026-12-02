@@ -44,6 +44,27 @@ jobs:
           winget search --id Microsoft.WindowsSDK --accept-source-agreements |
             Select-String "10.0.2" | ForEach-Object { "::notice::winget: $($_.Line.Trim())" }
 
+      - name: Install Windows SDK 10.0.28000
+        # Chromium 154 hard-codes this SDK; the runner image has 10.0.26100.
+        shell: pwsh
+        run: |
+          $inc = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um"
+          if (-not (Test-Path $inc)) {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            $vs = & $vswhere -latest -products * -property installationPath
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            $p = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+              'modify', '--installPath', "`"$vs`"",
+              '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.28000',
+              '--quiet', '--norestart', '--nocache')
+            "::notice::vs_installer exit $($p.ExitCode)"
+          }
+          if (-not (Test-Path $inc)) { "::error::Windows SDK 10.0.28000 not installed"; exit 1 }
+          foreach ($arch in 'x64', 'x86') {
+            $d = Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\$arch\dbghelp.dll"
+            "::notice::sdk 10.0.28000 ok; debuggers $arch $d"
+          }
+
       - name: Pick the work dir
         shell: pwsh
         run: |
