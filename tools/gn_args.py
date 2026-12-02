@@ -333,6 +333,9 @@ def GetRecommendedDefaultArgs():
   # Paint preview captures (components/paint_preview).
   result['enable_paint_preview'] = False
 
+  # RAR archive scanning for Safe Browsing downloads (third_party/unrar).
+  result['safe_browsing_use_unrar'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
