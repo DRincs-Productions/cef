@@ -41,15 +41,28 @@ The workflow `.github/workflows/roves-build.yml` runs the same script on the
 self-hosted runner and uploads the zip as an artifact. It only starts by hand
 (`workflow_dispatch`), never on pull requests.
 
-### Partial compile check (`--verify`)
+### Compile checks on GitHub runners (`--shard`, `--verify`)
 
-`python roves/build.py --verify libcef_static[,other targets]` syncs, applies
-the CEF patches, runs `gn gen` and compiles only the given ninja targets in
-`out\Release_GN_x64` (non-official), without linking `libcef` or making a
-distribution. `libcef_static` is CEF's own code (209 files) plus the code
-generation it needs. `.github/workflows/roves-verify.yml` runs it on a
-GitHub-hosted Windows runner when `roves/verify` is pushed or by hand, and
-first reports the runner's disk, CPUs, RAM, Windows SDKs and Visual Studio.
+A full libcef build does not fit one GitHub-hosted runner (4 cores, 6 hours:
+a single-job attempt was cancelled at the limit). `python roves/build.py
+--shard I/N` syncs, applies the CEF patches, runs `gn gen`, lists every
+object file of `libcef` (`ninja -t inputs libcef`, about 48,600 `.obj`),
+keeps the I-th of N contiguous ranges of the sorted list and builds them
+through a small ninja file that includes `build.ninja`. Each shard also
+builds the code generators and tools its objects need, so the shards overlap
+(contiguous ranges keep that small: round-robin made every shard build about
+35,000 files). Together they compile every object of libcef; only the final
+link is not checked. Measured locally (dry run, 8 ranges): seven ranges need
+7,000-10,500 compilations each, the first (`apps` to `chrome/browser`)
+about 37,600, because its objects also wait for the graphics DLLs (ANGLE,
+SwiftShader, DXC, Vulkan layers) and V8's snapshot tools.
+`.github/workflows/roves-verify.yml` runs 16 shards in parallel when
+`roves/verify` is pushed or by hand; a new run cancels the one in progress.
+It first reports the runner's disk, CPUs, RAM, Windows SDKs and Visual
+Studio.
+
+`python roves/build.py --verify TARGETS` builds chosen ninja targets with all
+their dependencies, for local checks.
 
 ## Build machine
 

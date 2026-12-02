@@ -146,13 +146,10 @@ def run_automate(work_dir, official, force_clean):
   subprocess.check_call(cmd, env=env)
 
 
-def run_verify(work_dir, targets, force_clean):
-  """Check that the given ninja targets compile, without linking libcef.
+def prepare_verify(work_dir, force_clean):
+  """Sync, apply the CEF patches and run gn gen, without building.
 
-  For machines too small for a full build (e.g. GitHub-hosted runners):
-  sync, apply the CEF patches, gn gen, then build only `targets` in
-  out/Release_GN_x64. A source_set target such as `libcef_static` compiles
-  its own files plus the code generation it needs, not all of Chromium.
+  Returns (src dir, environment with depot_tools on PATH).
   """
   env = build_env(official=False)
   cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
@@ -166,6 +163,17 @@ def run_verify(work_dir, targets, force_clean):
       [sys.executable, os.path.join('tools', 'gclient_hook.py')],
       cwd=os.path.join(src, 'cef'),
       env=env)
+  return src, env
+
+
+def run_verify(work_dir, targets, force_clean):
+  """Check that the given ninja targets compile, without linking libcef.
+
+  Sync, apply the CEF patches, gn gen, then build only `targets` in
+  out/Release_GN_x64. Building a target builds all its dependencies, so a
+  large target does not fit a GitHub-hosted runner; use --shard there.
+  """
+  src, env = prepare_verify(work_dir, force_clean)
   ninja = [
       os.path.join(work_dir, 'depot_tools', 'autoninja.bat'), '-C',
       os.path.join('out', 'Release_GN_x64')
@@ -173,6 +181,60 @@ def run_verify(work_dir, targets, force_clean):
   log(' '.join(ninja))
   subprocess.check_call(ninja, cwd=src, env=env)
   log('compiled: %s' % ' '.join(targets))
+
+
+def shard_objects(objects, index, count):
+  """The objects of shard `index` (1-based) out of `count`.
+
+  Contiguous ranges of the sorted list: objects of one directory need the
+  same code generators and tools, so keeping them together keeps each shard's
+  extra work small (round-robin made every shard build ~35k files).
+  """
+  objects = sorted(objects)
+  start = len(objects) * (index - 1) // count
+  end = len(objects) * index // count
+  return objects[start:end]
+
+
+def run_verify_shard(work_dir, index, count, force_clean):
+  """Compile shard `index` of `count` of libcef's object files, no linking.
+
+  A full libcef does not fit one GitHub-hosted runner (4 cores, 6 hours).
+  `ninja -t inputs libcef` lists every file libcef is built from, generated
+  intermediates included; its .obj files are split into `count` shards and
+  this run builds one of them (with the code generation those objects need)
+  through a small ninja file that includes build.ninja. Together the shards
+  compile every object of libcef; only the final link is not checked.
+  """
+  src, env = prepare_verify(work_dir, force_clean)
+  out = os.path.join(src, 'out', 'Release_GN_x64')
+  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  inputs = subprocess.check_output([ninja_exe, '-C', out, '-t', 'inputs',
+                                    'libcef'],
+                                   cwd=src,
+                                   env=env,
+                                   text=True)
+  objects = [l.strip() for l in inputs.splitlines() if l.strip().endswith('.obj')]
+  mine = shard_objects(objects, index, count)
+  log('libcef objects: %d; shard %d/%d: %d' % (len(objects), index, count,
+                                               len(mine)))
+  # Ninja escapes '$', ' ' and ':' in paths with '$'.
+  escaped = [
+      '    ' + o.replace('$', '$$').replace(' ', '$ ').replace(':', '$:')
+      for o in mine
+  ]
+  with open(os.path.join(out, 'roves_shard.ninja'), 'w', newline='\n') as f:
+    f.write('include build.ninja\n')
+    f.write('build roves_shard: phony $\n')
+    f.write(' $\n'.join(escaped))
+    f.write('\n')
+  ninja = [
+      ninja_exe, '-C', out, '-f', 'roves_shard.ninja',
+      '-j', str((os.cpu_count() or 2) + 2), 'roves_shard'
+  ]
+  log(' '.join(ninja))
+  subprocess.check_call(ninja, cwd=src, env=env)
+  log('compiled shard %d/%d (%d objects)' % (index, count, len(mine)))
 
 
 def find_distrib(work_dir):
@@ -255,6 +317,11 @@ def main():
                       help='Comma-separated ninja targets to compile instead '
                       'of a full build (e.g. libcef_static). No distribution '
                       'is made.')
+  parser.add_argument('--shard',
+                      metavar='I/N',
+                      help='Compile shard I of N of the libcef object files '
+                      '(no linking, no distribution). Used by '
+                      'roves-verify.yml to spread the build over runners.')
   args = parser.parse_args()
 
   if sys.platform != 'win32':
@@ -265,6 +332,13 @@ def main():
   tag = chromium_tag()
   log('CEF %s, Chromium %s, work dir %s' % (git('rev-parse', '--short', 'HEAD'),
                                            tag, work_dir))
+
+  if args.shard:
+    index, count = (int(n) for n in args.shard.split('/'))
+    if not 1 <= index <= count:
+      sys.exit('--shard expects I/N with 1 <= I <= N')
+    run_verify_shard(work_dir, index, count, force_clean=args.force_clean)
+    return
 
   if args.verify:
     targets = [t.strip() for t in args.verify.split(',') if t.strip()]

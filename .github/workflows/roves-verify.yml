@@ -1,17 +1,15 @@
-# Compile-checks parts of the Roves CEF build on a GitHub-hosted Windows runner.
-# A full libcef build does not fit there (4 cores, 6 hours); compiling chosen
-# ninja targets (default: libcef_static, CEF's own code) does. See
-# roves/README.md. Triggered by pushing to roves/verify or by hand.
-name: Roves CEF verify (Windows x64, partial)
+# Compile-checks the Roves CEF build on GitHub-hosted Windows runners.
+# A full libcef build does not fit one runner (4 cores, 6 hours), so the
+# object files of libcef are split into shards, one job each
+# (roves/build.py --shard I/N): together they compile every object; only the
+# final link is not checked. See roves/README.md. Triggered by pushing to
+# roves/verify or by hand; a new run cancels the one in progress.
+name: Roves CEF verify (Windows x64, sharded)
 
 on:
   push:
     branches: [roves/verify]
   workflow_dispatch:
-    inputs:
-      targets:
-        description: Comma-separated ninja targets to compile
-        default: libcef_static
 
 permissions:
   contents: read
@@ -22,8 +20,13 @@ concurrency:
 
 jobs:
   verify:
+    name: verify shard ${{ matrix.shard }}/16
     runs-on: windows-2025
     timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4.2.2
 
@@ -76,10 +79,7 @@ jobs:
 
       - name: Compile
         shell: pwsh
-        run: |
-          $targets = '${{ inputs.targets }}'
-          if (-not $targets) { $targets = 'libcef_static' }
-          python roves/build.py --verify $targets
+        run: python roves/build.py --shard ${{ matrix.shard }}/16
 
       - name: Report disk use
         if: always()
