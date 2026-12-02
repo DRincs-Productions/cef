@@ -321,6 +321,9 @@ def GetRecommendedDefaultArgs():
     result['enable_vr'] = False
     result['enable_openxr'] = False
 
+  # Browser speech recognition service (chrome/services/speech).
+  result['enable_browser_speech_service'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
