@@ -330,6 +330,9 @@ def GetRecommendedDefaultArgs():
   result['enable_mdns'] = False
   result['enable_media_remoting'] = False
 
+  # Paint preview captures (components/paint_preview).
+  result['enable_paint_preview'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
