@@ -350,6 +350,10 @@ def GetRecommendedDefaultArgs():
   result['enable_memory_coordinator_internals'] = False
   result['enable_ipc_fuzzer'] = False
   result['enable_pseudolocales'] = False
+  # Bytecode cache for chrome:// WebUI scripts: Roves never opens WebUI, and
+  # the generator (tools/code_cache_generator) needs all of Blink and V8 as a
+  # build tool, which dominates a partial (sharded) compile.
+  result['enable_webui_generate_code_cache'] = False
 
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
