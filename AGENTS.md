@@ -34,6 +34,27 @@ document runs per window.
    code paths a console port would need (e.g. software or alternative GPU
    backends) without saying so.
 
+## Delegate to the Roves player when it is cheaper
+
+Some work Chromium does for a browser can move to the Roves player (Rust, SDL3,
+the `/__roves/` host API), so the matching Chromium code can be switched off or
+removed. This is allowed **only if graphics and audio performance are not
+affected**: the render path (GPU process, compositor, Skia/Graphite, Dawn,
+ANGLE, video decode), audio output, V8/Blink, page networking and storage stay
+in Chromium. Before moving anything:
+
+- check whether CEF already hands the job to the embedder through a handler
+  (`CefDialogHandler`, `CefJSDialogHandler`, `CefPermissionHandler`,
+  `CefLoadHandler`, `CefAccessibilityHandler`, …); a handler needs no Chromium
+  change, a new hook does and must be kept minimal;
+- keep the web API the game sees unchanged (only who implements it changes);
+- measure input latency and frame times when the change touches input;
+- prefer what the player already has (SDL3 works on the desktop platforms and
+  has console ports), which also helps the future console targets.
+
+The candidates and their state are listed in `TODO.md` of the Chromium fork
+("Delegate to the Roves player").
+
 ## How to work
 
 - **One commit per change**, in the repository the change belongs to (this
