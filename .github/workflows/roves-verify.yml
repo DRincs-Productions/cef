@@ -1,0 +1,68 @@
+# Compile-checks parts of the Roves CEF build on a GitHub-hosted Windows runner.
+# A full libcef build does not fit there (4 cores, 6 hours); compiling chosen
+# ninja targets (default: libcef_static, CEF's own code) does. See
+# roves/README.md. Triggered by pushing to roves/verify or by hand.
+name: Roves CEF verify (Windows x64, partial)
+
+on:
+  push:
+    branches: [roves/verify]
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: Comma-separated ninja targets to compile
+        default: libcef_static
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roves-cef-verify
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Report the runner
+        shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null } |
+            ForEach-Object { "::notice::drive $($_.Name): free $([math]::Round($_.Free/1GB)) GB" }
+          $cs = Get-CimInstance Win32_ComputerSystem
+          "::notice::cpus $($cs.NumberOfLogicalProcessors), ram $([math]::Round($cs.TotalPhysicalMemory/1GB)) GB"
+          $sdks = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory -ErrorAction SilentlyContinue | ForEach-Object Name
+          "::notice::windows sdks: $($sdks -join ', ')"
+          $dbg = Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\dbghelp.dll"
+          "::notice::sdk debuggers x64: $dbg"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -all -products * -format json | ConvertFrom-Json
+          $vs | ForEach-Object { "::notice::vs $($_.installationVersion) at $($_.installationPath)" }
+          winget search --id Microsoft.WindowsSDK --accept-source-agreements |
+            Select-String "10.0.2" | ForEach-Object { "::notice::winget: $($_.Line.Trim())" }
+
+      - name: Pick the work dir
+        shell: pwsh
+        run: |
+          $best = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free } |
+            Sort-Object Free -Descending | Select-Object -First 1
+          $dir = "$($best.Name):\cef"
+          "ROVES_CEF_WORK_DIR=$dir" >> $env:GITHUB_ENV
+          "::notice::work dir $dir ($([math]::Round($best.Free/1GB)) GB free)"
+
+      - name: Compile
+        shell: pwsh
+        run: |
+          $targets = '${{ inputs.targets }}'
+          if (-not $targets) { $targets = 'libcef_static' }
+          python roves/build.py --verify $targets
+
+      - name: Report disk use
+        if: always()
+        shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null } |
+            ForEach-Object { "::notice::after: drive $($_.Name): free $([math]::Round($_.Free/1GB)) GB" }

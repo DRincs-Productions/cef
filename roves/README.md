@@ -41,6 +41,16 @@ The workflow `.github/workflows/roves-build.yml` runs the same script on the
 self-hosted runner and uploads the zip as an artifact. It only starts by hand
 (`workflow_dispatch`), never on pull requests.
 
+### Partial compile check (`--verify`)
+
+`python roves/build.py --verify libcef_static[,other targets]` syncs, applies
+the CEF patches, runs `gn gen` and compiles only the given ninja targets in
+`out\Release_GN_x64` (non-official), without linking `libcef` or making a
+distribution. `libcef_static` is CEF's own code (209 files) plus the code
+generation it needs. `.github/workflows/roves-verify.yml` runs it on a
+GitHub-hosted Windows runner when `roves/verify` is pushed or by hand, and
+first reports the runner's disk, CPUs, RAM, Windows SDKs and Visual Studio.
+
 ## Build machine
 
 Install once:

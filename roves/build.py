@@ -96,21 +96,23 @@ def gn_defines(official):
   return ' '.join(defines + ([extra] if extra else []))
 
 
-def run_automate(work_dir, official, force_clean):
+def build_env(official):
   env = dict(os.environ)
   env['DEPOT_TOOLS_WIN_TOOLCHAIN'] = '0'
   env['GN_DEFINES'] = gn_defines(official)
   # automate-git creates its own .gclient; keep it from prompting.
   env.setdefault('GCLIENT_SUPPRESS_GIT_VERSION_WARNING', '1')
-  if 'vs2026_install' not in env:
+  if 'vs2026_install' not in env and 'vs2022_install' not in env:
     vs = find_vs2026()
-    if not vs:
-      sys.exit('Visual Studio 2026 (Build Tools) with the C++ x64 tools is '
-               'required.')
-    env['vs2026_install'] = vs
-  log('vs2026_install=%s' % env['vs2026_install'])
+    if vs:
+      env['vs2026_install'] = vs
+  log('vs2026_install=%s vs2022_install=%s' %
+      (env.get('vs2026_install'), env.get('vs2022_install')))
   log('GN_DEFINES=%s' % env['GN_DEFINES'])
+  return env
 
+
+def automate_cmd(work_dir, force_clean):
   cmd = [
       sys.executable,
       os.path.join(ROOT, 'tools', 'automate', 'automate-git.py'),
@@ -123,6 +125,15 @@ def run_automate(work_dir, official, force_clean):
       '--no-chromium-history',
       '--x64-build',
       '--no-debug-build',
+  ]
+  if force_clean:
+    cmd.append('--force-clean')
+  return cmd
+
+
+def run_automate(work_dir, official, force_clean):
+  env = build_env(official)
+  cmd = automate_cmd(work_dir, force_clean) + [
       '--build-target=cefsimple',
       '--minimal-distrib-only',
       '--no-distrib-docs',
@@ -131,10 +142,37 @@ def run_automate(work_dir, official, force_clean):
   if official:
     # Official builds use Chrome's PGO profiles, like the upstream CEF builds.
     cmd.append('--with-pgo-profiles')
-  if force_clean:
-    cmd.append('--force-clean')
   log(' '.join(cmd))
   subprocess.check_call(cmd, env=env)
+
+
+def run_verify(work_dir, targets, force_clean):
+  """Check that the given ninja targets compile, without linking libcef.
+
+  For machines too small for a full build (e.g. GitHub-hosted runners):
+  sync, apply the CEF patches, gn gen, then build only `targets` in
+  out/Release_GN_x64. A source_set target such as `libcef_static` compiles
+  its own files plus the code generation it needs, not all of Chromium.
+  """
+  env = build_env(official=False)
+  cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
+  log(' '.join(cmd))
+  subprocess.check_call(cmd, env=env)
+
+  src = os.path.join(work_dir, 'chromium', 'src')
+  env['PATH'] = os.path.join(work_dir, 'depot_tools') + os.pathsep + env['PATH']
+  # Applies the CEF patches and runs gn gen for every CEF config.
+  subprocess.check_call(
+      [sys.executable, os.path.join('tools', 'gclient_hook.py')],
+      cwd=os.path.join(src, 'cef'),
+      env=env)
+  ninja = [
+      os.path.join(work_dir, 'depot_tools', 'autoninja.bat'), '-C',
+      os.path.join('out', 'Release_GN_x64')
+  ] + targets
+  log(' '.join(ninja))
+  subprocess.check_call(ninja, cwd=src, env=env)
+  log('compiled: %s' % ' '.join(targets))
 
 
 def find_distrib(work_dir):
@@ -212,6 +250,11 @@ def main():
   parser.add_argument('--force-clean',
                       action='store_true',
                       help='Delete the previous checkout and build first.')
+  parser.add_argument('--verify',
+                      metavar='TARGETS',
+                      help='Comma-separated ninja targets to compile instead '
+                      'of a full build (e.g. libcef_static). No distribution '
+                      'is made.')
   args = parser.parse_args()
 
   if sys.platform != 'win32':
@@ -222,6 +265,11 @@ def main():
   tag = chromium_tag()
   log('CEF %s, Chromium %s, work dir %s' % (git('rev-parse', '--short', 'HEAD'),
                                            tag, work_dir))
+
+  if args.verify:
+    targets = [t.strip() for t in args.verify.split(',') if t.strip()]
+    run_verify(work_dir, targets, force_clean=args.force_clean)
+    return
 
   run_automate(work_dir, official=not args.dev, force_clean=args.force_clean)
 
