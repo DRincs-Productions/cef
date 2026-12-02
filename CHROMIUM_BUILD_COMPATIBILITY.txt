@@ -7,5 +7,7 @@
 # https://chromiumembedded.github.io/cef/branches_and_building
 
 {
-  'chromium_checkout': 'refs/tags/154.0.8037.98'
+  # Roves: tag of the Roves Chromium fork
+  # (https://github.com/DRincs-Productions/chromium), based on 154.0.8037.98.
+  'chromium_checkout': 'refs/tags/154.0.8037.98-roves.1'
 }
