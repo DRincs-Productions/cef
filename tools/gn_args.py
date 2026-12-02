@@ -314,6 +314,13 @@ def GetRecommendedDefaultArgs():
       'enable_precompiled_headers': False,
   }
 
+  # Roves: features a game player never uses. See ROVES_CHANGES.md in the
+  # Roves Chromium fork for the measurements behind each entry.
+  if platform == 'windows':
+    # WebXR/VR and the OpenXR runtime (device/vr, chrome/browser/vr).
+    result['enable_vr'] = False
+    result['enable_openxr'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
