@@ -336,6 +336,11 @@ def GetRecommendedDefaultArgs():
   # RAR archive scanning for Safe Browsing downloads (third_party/unrar).
   result['safe_browsing_use_unrar'] = False
 
+  # Google account sign-in cookie binding and browser session restore
+  # (chrome/browser/signin/bound_session_credentials, chrome/browser/sessions).
+  result['enable_bound_session_credentials'] = False
+  result['enable_session_service'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
