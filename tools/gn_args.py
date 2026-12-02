@@ -354,6 +354,14 @@ def GetRecommendedDefaultArgs():
   # the generator (tools/code_cache_generator) needs all of Blink and V8 as a
   # build tool, which dominates a partial (sharded) compile.
   result['enable_webui_generate_code_cache'] = False
+  # Dawn's Vulkan validation layers (VkLayer_khronos_validation): a debug
+  # tool, loaded only with --enable-dawn-backend-validation
+  # (dawn/native/vulkan/BackendVk.cpp), never in a normal run, so rendering
+  # is unchanged on every platform.
+  result['dawn_enable_vulkan_validation_layers'] = False
+  # ANGLE's copy is built with DCHECKs on (angle_debug_layers_enabled), i.e.
+  # in non-official builds such as the compile checks; it is a debug tool too.
+  result['angle_enable_vulkan_validation_layers'] = False
 
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
