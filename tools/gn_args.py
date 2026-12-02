@@ -341,6 +341,16 @@ def GetRecommendedDefaultArgs():
   result['enable_bound_session_credentials'] = False
   result['enable_session_service'] = False
 
+  # Browser-only internals and test tooling: hosted apps, page content
+  # extractors, the contextual tasks composebox and memory coordinator WebUI,
+  # the IPC fuzzer hooks and the test pseudo-locales.
+  result['enable_hosted_apps'] = False
+  result['enable_extractors'] = False
+  result['enable_webui_contextual_tasks_composebox'] = False
+  result['enable_memory_coordinator_internals'] = False
+  result['enable_ipc_fuzzer'] = False
+  result['enable_pseudolocales'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
