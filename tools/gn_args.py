@@ -324,6 +324,12 @@ def GetRecommendedDefaultArgs():
   # Browser speech recognition service (chrome/services/speech).
   result['enable_browser_speech_service'] = False
 
+  # Local network device discovery (mDNS, chrome/browser/local_discovery) and
+  # media remoting to Cast receivers (media/remoting).
+  result['enable_service_discovery'] = False
+  result['enable_mdns'] = False
+  result['enable_media_remoting'] = False
+
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
     # the computation of the CDM storage ID.
