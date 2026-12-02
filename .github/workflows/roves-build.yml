@@ -1,0 +1,48 @@
+# Builds the Roves CEF distribution for Windows x64 on the self-hosted build
+# machine. Manual only: never runs on pull requests, so outside code cannot
+# reach the runner. See roves/README.md.
+name: Roves CEF build (Windows x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      dev:
+        description: Non-official build (faster to compile, not for releases)
+        type: boolean
+        default: false
+      force_clean:
+        description: Delete the previous checkout and build first
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roves-cef-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: [self-hosted, windows, cef-build]
+    # A cold official build can take many hours; self-hosted jobs may run up
+    # to 5 days.
+    timeout-minutes: 4320
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - name: Build
+        id: build
+        shell: pwsh
+        run: |
+          $args = @()
+          if ('${{ inputs.dev }}' -eq 'true') { $args += '--dev' }
+          if ('${{ inputs.force_clean }}' -eq 'true') { $args += '--force-clean' }
+          python roves/build.py @args
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: ${{ steps.build.outputs.name }}_windows_x86_64
+          path: ${{ steps.build.outputs.zip }}
+          compression-level: 0
+          if-no-files-found: error
