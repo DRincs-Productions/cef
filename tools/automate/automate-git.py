@@ -1418,7 +1418,11 @@ gclient_file = os.path.join(chromium_dir, '.gclient')
 force_config = not os.path.exists(gclient_file) or options.forceconfig
 
 # Extract <version> from a value like 'refs/tags/<version>'.
-chromium_version = chromium_checkout.split('/')[2]
+# Roves: the Roves Chromium fork tags its branch as '<version>-roves.<N>'.
+# The full tag is what gets fetched; <version> is what Chromium's VERSION
+# file contains.
+chromium_tag = chromium_checkout.split('/', 2)[2]
+chromium_version = chromium_tag.split('-roves.')[0]
 
 if options.nochromiumhistory and os.path.exists(chromium_src_dir):
   # When using no history the Chromium checkout must be correct, or it must be deleted/replaced.
@@ -1443,7 +1447,7 @@ else:
   chromium_url = 'https://chromium.googlesource.com/chromium/src.git'
 
 if options.nochromiumhistory:
-  chromium_url += '@' + chromium_version
+  chromium_url += '@' + chromium_tag
 
 # Create gclient configuration file.
 if force_config:
