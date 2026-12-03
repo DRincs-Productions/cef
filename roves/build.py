@@ -83,12 +83,12 @@ def check_windows_sdk():
              'missing: %s' % (WINDOWS_SDK, ', '.join(missing)))
 
 
-def gn_defines(official):
+def gn_defines(official, symbols=True):
   defines = [
       'is_official_build=%s' % ('true' if official else 'false'),
       # Line tables only: keeps crash stacks usable while cutting link memory
-      # and PDB size. Blink and V8 get no symbols.
-      'symbol_level=1',
+      # and PDB size. Blink and V8 get no symbols. Compile checks need none.
+      'symbol_level=%d' % (1 if symbols else 0),
       'blink_symbol_level=0',
       'v8_symbol_level=0',
   ]
@@ -96,10 +96,10 @@ def gn_defines(official):
   return ' '.join(defines + ([extra] if extra else []))
 
 
-def build_env(official):
+def build_env(official, symbols=True):
   env = dict(os.environ)
   env['DEPOT_TOOLS_WIN_TOOLCHAIN'] = '0'
-  env['GN_DEFINES'] = gn_defines(official)
+  env['GN_DEFINES'] = gn_defines(official, symbols)
   # automate-git creates its own .gclient; keep it from prompting.
   env.setdefault('GCLIENT_SUPPRESS_GIT_VERSION_WARNING', '1')
   if 'vs2026_install' not in env and 'vs2022_install' not in env:
@@ -151,7 +151,7 @@ def prepare_verify(work_dir, force_clean):
 
   Returns (src dir, environment with depot_tools on PATH).
   """
-  env = build_env(official=False)
+  env = build_env(official=False, symbols=False)
   cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
   log(' '.join(cmd))
   subprocess.check_call(cmd, env=env)
@@ -183,17 +183,55 @@ def run_verify(work_dir, targets, force_clean):
   log('compiled: %s' % ' '.join(targets))
 
 
+# Objects whose build waits for most of Chromium: every file of CEF's own code
+# (libcef_static) depends on the V8 context snapshot, the graphics DLLs and
+# V8's tools, about 32,000 compilations. They get a shard of their own.
+HEAVY_PREFIXES = ('obj/cef/',)
+
+
 def shard_objects(objects, index, count):
   """The objects of shard `index` (1-based) out of `count`.
 
-  Contiguous ranges of the sorted list: objects of one directory need the
+  Shard 1 holds CEF's own objects (HEAVY_PREFIXES). The others take
+  contiguous ranges of the sorted rest: objects of one directory need the
   same code generators and tools, so keeping them together keeps each shard's
   extra work small (round-robin made every shard build ~35k files).
   """
   objects = sorted(objects)
-  start = len(objects) * (index - 1) // count
-  end = len(objects) * index // count
-  return objects[start:end]
+  heavy = [o for o in objects if o.startswith(HEAVY_PREFIXES)]
+  if index == 1:
+    return heavy
+  rest = [o for o in objects if not o.startswith(HEAVY_PREFIXES)]
+  parts = count - 1
+  start = len(rest) * (index - 2) // parts
+  end = len(rest) * (index - 1) // parts
+  return rest[start:end]
+
+
+def run_ninja_reporting(ninja, cwd, env):
+  """Runs ninja, streaming its output; on failure prints the failed steps and
+  the compiler errors as GitHub annotations (readable without log access)."""
+  proc = subprocess.Popen(ninja, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True,
+                          errors='replace')
+  failures = []
+  for line in proc.stdout:
+    sys.stdout.write(line)
+    if line.startswith('FAILED:') or ' error:' in line or 'error: ' in line:
+      if len(failures) < 60:
+        failures.append(line.rstrip()[:400])
+  code = proc.wait()
+  if code:
+    sys.stdout.flush()
+    # One annotation per failed step, with the error lines that follow it.
+    groups = []
+    for line in failures:
+      if line.startswith('FAILED:') or not groups:
+        groups.append([])
+      groups[-1].append(line)
+    for group in groups[:9]:
+      print('::error::' + '%0A'.join(group))
+    raise subprocess.CalledProcessError(code, ninja)
 
 
 def run_verify_shard(work_dir, index, count, force_clean):
@@ -233,7 +271,7 @@ def run_verify_shard(work_dir, index, count, force_clean):
       '-j', str((os.cpu_count() or 2) + 2), 'roves_shard'
   ]
   log(' '.join(ninja))
-  subprocess.check_call(ninja, cwd=src, env=env)
+  run_ninja_reporting(ninja, src, env)
   log('compiled shard %d/%d (%d objects)' % (index, count, len(mine)))
 
 

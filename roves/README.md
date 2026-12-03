@@ -52,10 +52,14 @@ through a small ninja file that includes `build.ninja`. Each shard also
 builds the code generators and tools its objects need, so the shards overlap
 (contiguous ranges keep that small: round-robin made every shard build about
 35,000 files). Together they compile every object of libcef; only the final
-link is not checked. Measured locally (dry run, 8 ranges): seven ranges need
-7,000-10,500 compilations each, the first (`apps` to `chrome/browser`)
-about 37,600, because its objects also wait for the graphics DLLs (ANGLE,
-SwiftShader, DXC, Vulkan layers) and V8's snapshot tools.
+link is not checked. Shard 1 holds only CEF's own objects (`obj/cef/`):
+each of them waits for the V8 context snapshot, the graphics DLLs and V8's
+tools, about 32,000 compilations, so mixing them into a range made that
+range run out of time (6 hours). Shards 2-16 split the rest into contiguous
+ranges; in the first 16-shard run they took 1-3 hours each. The checks build
+with `symbol_level=0` (no debug info: faster, same compile errors). On a
+failure, the failed steps and compiler errors are printed as GitHub
+annotations, readable without access to the logs.
 `.github/workflows/roves-verify.yml` runs 16 shards in parallel when
 `roves/verify` is pushed or by hand; a new run cancels the one in progress.
 It first reports the runner's disk, CPUs, RAM, Windows SDKs and Visual

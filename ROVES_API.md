@@ -1,0 +1,102 @@
+# Roves CEF: what this build adds to the upstream API
+
+This file lists every interface the Roves fork adds compared with upstream CEF
+154.0.34 and Chromium 154.0.8037.98. What the fork removes, and why, is in
+`ROVES_CHANGES.md` of the Chromium fork
+([DRincs-Productions/chromium](https://github.com/DRincs-Productions/chromium),
+branch `roves/154.0.8037.98`).
+
+## The CEF C API is unchanged
+
+No function, structure, handler or enum of CEF's C API (`include/capi`) or C++
+API (`include/`) was added, removed or changed. The library exports the same
+symbols as upstream, so cef-rs `154.x` (`cef-dll-sys`) keeps working through
+`CEF_PATH` with no change. Features the fork removes are browser features that
+no CEF API exposes to a windowless embedder.
+
+## Added: Chromium command-line switches
+
+Passed like any other Chromium switch (for example through
+`CefApp::OnBeforeCommandLineProcessing`, or welding's
+`CefRuntimeConfig::command_line_switches`). The browser process copies them to
+the GPU process (`content/browser/gpu/gpu_process_host.cc`). Without them
+nothing changes.
+
+### `--roves-record-pipeline-keys=<file>`
+
+Records the Graphite pipelines the game uses.
+
+- **What it does:** the GPU process writes the key of every new Graphite
+  pipeline to `<file>`, each key once. It uses Skia's public
+  `ContextOptions::fPipelineCachingCallback`. Writing runs on a background
+  sequence, never on the drawing threads.
+- **When to use it:** while a developer or an automated playtest goes through
+  the game's screens, to build the key file shipped with the game.
+- **Sandbox:** on Windows the sandboxed GPU process cannot create files in the
+  user's folders, so recording also needs `--disable-gpu-sandbox`. Recording
+  is a developer tool: a shipped game never records. macOS needs a sandbox
+  rule first (not done).
+
+### `--roves-precompile-pipeline-keys=<file>`
+
+Prepares the recorded pipelines before the game needs them.
+
+- **What it does:** at GPU process start (before the sandbox locks down) the
+  keys are read. As soon as the Graphite context exists, they are recreated
+  with Skia's `PrecompileContext::precompile()` on up to four background
+  tasks, without drawing anything. The GPU process logs
+  `Roves: precompiled <n> of <total> Graphite pipelines in <ms> ms`.
+- **Why:** on a launch with a cold GPU cache (first start, driver or CEF
+  update) the first use of a screen otherwise compiles its pipelines and
+  freezes a frame (100-133 ms measured on visual-novel-template). The
+  recorded keys are exact, unlike guessing the content to draw or Chromium's
+  fixed list (`--enable-skia-graphite-precompilation`).
+
+### Key file format
+
+| Bytes | Content |
+|---|---|
+| 4 | magic `RVPK` |
+| 4 | format version, `1` (uint32, little endian) |
+| repeated | key size (uint32, little endian), then the key bytes |
+
+Keys are Skia's own serialization and are versioned by Skia. A key from
+another Skia version fails to precompile and is skipped, so record the file
+again for each CEF update. The recorder rewrites the file with its valid keys
+when it starts, so a key cut short by a killed process is dropped.
+
+### State
+
+The code is in the Chromium fork (`gpu: record and precompile Graphite
+pipeline keys for Roves`, `ROVES_CHANGES.md` change 6). It is not yet
+measured in the Roves player.
+
+## Behaviour that differs from upstream without a new API
+
+These change what a page or an embedder sees, though no API was added:
+
+- **Not built:** PDF viewer, printing, extensions and Widevine (planned, see
+  `ROVES_CHANGES.md`). Also VR/OpenXR (WebXR), mDNS, the browser speech
+  service, device discovery and media remoting.
+- **Not built either:** paint preview, the RAR scanner, session restore and
+  sign-in session binding, hosted apps, the WebUI code cache, the Vulkan
+  validation layers, the enterprise proxy and the screenshot protection and
+  telemetry, Gemini in Chrome resources, and structured metrics. All of these
+  are browser application features. Every web platform API a page uses stays.
+- **`LASTCHANGE`:** builds from a shallow checkout of the fork take the build
+  date from the latest commit (`build/util/lastchange.py`).
+
+## Versions
+
+The upstream versions stay, and the Roves build number goes next to them:
+
+- Chromium fork tags: `154.0.8037.98-roves.<N>`.
+- Distribution name: `cef_binary_154.0.34+roves.<N>+chromium-154.0.8037.98`.
+
+## On the Roves side (not part of CEF)
+
+The Roves player uses CEF handlers that upstream CEF already offers
+(`CefJSDialogHandler`, `CefDialogHandler`, `CefTaskManager`). Through them it
+shows the page's JavaScript dialogs and file choosers with SDL3, and gives its
+MCP bridge the `get_processes` tool. These live in the Roves repository
+(`support/vendor/wgpu-weld`, `support/cef-windows-player`), not in this fork.
