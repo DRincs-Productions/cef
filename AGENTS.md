@@ -66,9 +66,13 @@ The candidates and their state are listed in `TODO.md` of the Chromium fork
 - **Verify compilation on GitHub runners.** `.github/workflows/roves-verify.yml`
   runs `python roves/build.py --shard I/16` on 16 GitHub-hosted Windows runners:
   each syncs, applies the CEF patches, runs `gn gen` and compiles one sixteenth of
-  libcef's object files (only the final link is not checked). Push to
-  `roves/verify` or start it by hand. A configuration-only check is
-  `gn gen --root-target=//cef:libcef` (it skips Chromium's own test targets).
+  libcef's object files (only the final link is not checked). Start it by hand (it
+  no longer runs on push) before tagging a release.
+- **Releases:** a tag `v154.0.34-roves.<N>` (the `<N>` of the Chromium fork tag)
+  runs `roves-build.yml` and publishes the
+  distribution as a GitHub Release.
+- A configuration-only check is `gn gen --root-target=//cef:libcef` (it skips
+  Chromium's own test targets).
 - **Versions:** the upstream Chromium and CEF versions stay as they are; the
   Roves build number goes next to them. The Chromium fork is tagged
   `<chromium version>-roves.<N>` and `CHROMIUM_BUILD_COMPATIBILITY.txt` points

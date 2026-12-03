@@ -2,13 +2,12 @@
 # A full libcef build does not fit one runner (4 cores, 6 hours), so the
 # object files of libcef are split into shards, one job each
 # (roves/build.py --shard I/N): together they compile every object; only the
-# final link is not checked. See roves/README.md. Triggered by pushing to
-# roves/verify or by hand; a new run cancels the one in progress.
+# final link is not checked. See roves/README.md. Started by hand only (user
+# decision 2026-12-03): run it to find compile errors before tagging a
+# release; a new run cancels the one in progress.
 name: Roves CEF verify (Windows x64, sharded)
 
 on:
-  push:
-    branches: [roves/verify]
   workflow_dispatch:
 
 permissions:

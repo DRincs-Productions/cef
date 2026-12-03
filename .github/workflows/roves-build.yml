@@ -1,9 +1,15 @@
-# Builds the Roves CEF distribution for Windows x64 on the self-hosted build
-# machine. Manual only: never runs on pull requests, so outside code cannot
-# reach the runner. See roves/README.md.
+# Builds the Roves CEF distribution for Windows x64. Runner: a GitHub-hosted
+# Windows runner by default (4 cores, 6 hours: a full build may not fit); set
+# the repository variable ROVES_CEF_RUNNER=self-hosted to use the build
+# machine registered with the labels self-hosted, windows, cef-build. A tag starting with `v` (v<CEF version>-roves.<N>, e.g.
+# v154.0.34-roves.2) builds the official distribution and publishes it as a
+# GitHub Release; by hand it builds without publishing. Never runs on pull
+# requests, so outside code cannot reach the runner. See roves/README.md.
 name: Roves CEF build (Windows x64)
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       dev:
@@ -16,7 +22,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: roves-cef-build
@@ -24,12 +30,54 @@ concurrency:
 
 jobs:
   build:
-    runs-on: [self-hosted, windows, cef-build]
-    # A cold official build can take many hours; self-hosted jobs may run up
-    # to 5 days.
-    timeout-minutes: 4320
+    runs-on: ${{ vars.ROVES_CEF_RUNNER == 'self-hosted' && fromJSON('["self-hosted","windows","cef-build"]') || 'windows-2025' }}
+    # A cold official build can take many hours: self-hosted jobs may run up
+    # to 5 days, GitHub-hosted ones 6 hours.
+    timeout-minutes: ${{ vars.ROVES_CEF_RUNNER == 'self-hosted' && 4320 || 355 }}
     steps:
       - uses: actions/checkout@v4.2.2
+
+      - name: Install Windows SDK 10.0.28000
+        # GitHub-hosted runners have 10.0.26100; Chromium 154 needs 10.0.28000.
+        if: vars.ROVES_CEF_RUNNER != 'self-hosted'
+        shell: pwsh
+        run: |
+          $inc = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um"
+          if (-not (Test-Path $inc)) {
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            $vs = & $vswhere -latest -products * -property installationPath
+            $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+            $p = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
+              'modify', '--installPath', "`"$vs`"",
+              '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.28000',
+              '--quiet', '--norestart', '--nocache')
+            "::notice::vs_installer exit $($p.ExitCode)"
+          }
+          if (-not (Test-Path $inc)) { "::error::Windows SDK 10.0.28000 not installed"; exit 1 }
+
+      - name: Pick the work dir
+        if: vars.ROVES_CEF_RUNNER != 'self-hosted'
+        shell: pwsh
+        run: |
+          $best = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free } |
+            Sort-Object Free -Descending | Select-Object -First 1
+          "ROVES_CEF_WORK_DIR=$($best.Name):\cef" >> $env:GITHUB_ENV
+          "::notice::work dir $($best.Name):\cef ($([math]::Round($best.Free/1GB)) GB free)"
+
+      - name: Check the tag against the Chromium fork tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          # The Roves build number of the tag must be the one of the Chromium
+          # fork tag in CHROMIUM_BUILD_COMPATIBILITY.txt.
+          $compat = Get-Content CHROMIUM_BUILD_COMPATIBILITY.txt -Raw
+          if ($compat -notmatch "refs/tags/[0-9.]+-roves\.([0-9]+)") {
+            "::error::no -roves.N Chromium tag in CHROMIUM_BUILD_COMPATIBILITY.txt"; exit 1
+          }
+          $expected = "v154.0.34-roves.$($Matches[1])"
+          if ('${{ github.ref_name }}' -ne $expected) {
+            "::error::tag ${{ github.ref_name }} does not match the Chromium fork tag: expected $expected"; exit 1
+          }
 
       - name: Build
         id: build
@@ -46,3 +94,16 @@ jobs:
           path: ${{ steps.build.outputs.zip }}
           compression-level: 0
           if-no-files-found: error
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2.2.1
+        with:
+          name: ${{ steps.build.outputs.name }}
+          body: |
+            Roves CEF distribution for Windows x64, laid out for cef-rs
+            (`CEF_PATH`): ${{ steps.build.outputs.name }}.
+            What the fork adds: ROVES_API.md. What it removes: ROVES_CHANGES.md
+            in DRincs-Productions/chromium.
+          files: ${{ steps.build.outputs.zip }}
+          fail_on_unmatched_files: true

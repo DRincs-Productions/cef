@@ -38,8 +38,11 @@ Output in `<work-dir>\out`:
 - `cef_binary_…_windows_x86_64.zip`: the same folder, zipped.
 
 The workflow `.github/workflows/roves-build.yml` runs the same script on the
-self-hosted runner and uploads the zip as an artifact. It only starts by hand
-(`workflow_dispatch`), never on pull requests.
+self-hosted runner and uploads the zip as an artifact. A tag starting with
+`v`, named `v154.0.34-roves.<N>` with the `<N>` of the Chromium fork tag in
+`CHROMIUM_BUILD_COMPATIBILITY.txt` (the workflow checks it), builds the
+official distribution and publishes it as a GitHub Release. Started by hand it
+builds without publishing. It never runs on pull requests.
 
 ### Compile checks on GitHub runners (`--shard`, `--verify`)
 
@@ -60,8 +63,8 @@ ranges; in the first 16-shard run they took 1-3 hours each. The checks build
 with `symbol_level=0` (no debug info: faster, same compile errors). On a
 failure, the failed steps and compiler errors are printed as GitHub
 annotations, readable without access to the logs.
-`.github/workflows/roves-verify.yml` runs 16 shards in parallel when
-`roves/verify` is pushed or by hand; a new run cancels the one in progress.
+`.github/workflows/roves-verify.yml` runs 16 shards in parallel, started by hand (run it before tagging a
+release); a new run cancels the one in progress.
 It first reports the runner's disk, CPUs, RAM, Windows SDKs and Visual
 Studio.
 
