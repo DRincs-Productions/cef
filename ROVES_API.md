@@ -76,12 +76,10 @@ measured in the Roves player.
 These change what a page or an embedder sees, though no API was added:
 
 - **Not built:** PDF viewer, printing, extensions and Widevine (planned, see
-  `ROVES_CHANGES.md`). Also VR/OpenXR (WebXR), mDNS, the browser speech
-  service, device discovery and media remoting.
+  `ROVES_CHANGES.md`). Also VR/OpenXR (WebXR), mDNS, device discovery and media remoting.
 - **Not built either:** paint preview, the RAR scanner, session restore and
   sign-in session binding, hosted apps, the WebUI code cache, the Vulkan
-  validation layers, the enterprise proxy and the screenshot protection and
-  telemetry, Gemini in Chrome resources, and structured metrics. All of these
+  validation layers, the enterprise screenshot protection and telemetry, Gemini in Chrome resources, and structured metrics. All of these
   are browser application features. Every web platform API a page uses stays.
 - **`LASTCHANGE`:** builds from a shallow checkout of the fork take the build
   date from the latest commit (`build/util/lastchange.py`).

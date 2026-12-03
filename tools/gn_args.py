@@ -322,7 +322,8 @@ def GetRecommendedDefaultArgs():
     result['enable_openxr'] = False
 
   # Browser speech recognition service (chrome/services/speech).
-  result['enable_browser_speech_service'] = False
+  # enable_browser_speech_service stays on: chrome_browser_interface_binders.cc
+  # needs its factory for Live Caption (#error otherwise).
 
   # Local network device discovery (mDNS, chrome/browser/local_discovery) and
   # media remoting to Cast receivers (media/remoting).
@@ -363,10 +364,10 @@ def GetRecommendedDefaultArgs():
   # in non-official builds such as the compile checks; it is a debug tool too.
   result['angle_enable_vulkan_validation_layers'] = False
   # Browser-only features with GN switches (checked with gn gen; the other
-  # enterprise_* args are required by chrome/browser and need code changes):
-  # enterprise proxy, screenshot protection and telemetry reporting, Gemini in
+  # enterprise_* args are required by chrome/browser and need code changes;
+  # enterprise_proxy: chrome_content_browser_client.cc calls it anyway):
+  # enterprise screenshot protection and telemetry reporting, Gemini in
   # Chrome resources, structured metrics (telemetry; CEF sends none).
-  result['enterprise_proxy'] = False
   result['enterprise_screenshot_protection'] = False
   result['enterprise_telomere_reporting'] = False
   result['enable_glic_internal_resources'] = False
