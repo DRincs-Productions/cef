@@ -21,6 +21,7 @@ Where a feature is no longer built, its API stays and does nothing:
 | `CefBrowserHost::PrintToPDF()` | calls `OnPdfPrintFinished("", false)` at once |
 | `CefPrintSettings::Create()` | returns null (only `CefPrintHandler`, Linux, uses it; never called) |
 | `cef_pack_resources.h` | has no `IDR_PDF_*` ids (the PDF viewer's resources are not built) |
+| `CefBrowserHost::ShowDevTools()` | opens a window with no content (the DevTools front-end is not built); the DevTools protocol works as before |
 
 ## Added: Chromium command-line switches
 
@@ -91,6 +92,8 @@ These change what a page or an embedder sees, though no API was added:
   validation layers, the enterprise screenshot protection and telemetry
   reporting.
 - **Off at run time, code still built:** structured metrics recording.
+- **Not in the build since `-roves.5`:** the DevTools front-end (the DevTools
+  window's UI; CDP stays).
 - **Not in the build since `-roves.4`:** the PDF viewer (pdfium), printing,
   print preview (`window.print()` does nothing).
 - **Decided but still built** (need CEF/Chromium code changes, see

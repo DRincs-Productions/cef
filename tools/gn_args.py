@@ -378,6 +378,11 @@ def GetRecommendedDefaultArgs():
   # CefPrintSettings::Create returns null.
   result['enable_pdf'] = False
   result['enable_printing'] = False
+  # DevTools front-end (the DevTools window's UI): Roves uses only the
+  # DevTools protocol (CDP, e.g. its MCP bridge). An empty resource list is
+  # packed instead of building third_party/devtools-frontend (Chromium fork,
+  # content/browser/devtools/features.gni).
+  result['roves_devtools_frontend_resources'] = False
 
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
