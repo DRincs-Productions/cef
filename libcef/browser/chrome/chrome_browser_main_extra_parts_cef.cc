@@ -18,6 +18,8 @@
 
 #if BUILDFLAG(IS_LINUX)
 #include "base/linux_util.h"
+#endif
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_PRINTING)
 #include "cef/libcef/browser/printing/print_dialog_linux.h"
 #endif
 
@@ -28,7 +30,7 @@
 ChromeBrowserMainExtraPartsCef::ChromeBrowserMainExtraPartsCef() = default;
 
 ChromeBrowserMainExtraPartsCef::~ChromeBrowserMainExtraPartsCef() {
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_PRINTING)
   // Clear the global printing delegate pointer before |printing_delegate_| is
   // destroyed so it does not dangle. |print_dialog_factory_| unregisters itself
   // via the PrintDialogLinuxFactory destructor.
@@ -99,7 +101,7 @@ void ChromeBrowserMainExtraPartsCef::ToolkitInitialized() {
   SetConstrainedWindowViewsClient(CreateAlloyConstrainedWindowViewsClient(
       CreateChromeConstrainedWindowViewsClient()));
 
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_PRINTING)
   printing_delegate_ = std::make_unique<CefPrintingContextLinuxDelegate>();
   auto* default_delegate =
       ui::PrintingContextLinuxDelegate::SetInstance(printing_delegate_.get());

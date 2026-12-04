@@ -251,8 +251,8 @@ if (is_linux) {
 # Set by GetRequiredArgs() in //cef/tools/gn_args.py.
 #
 
-# Enable support for Print Preview.
-assert(enable_print_preview)
+# Roves: Print Preview, printing and the PDF viewer may be off
+# (enable_printing/enable_pdf=false); the code below follows the flags.
 
 # Enable support for Widevine CDM.
 assert(enable_widevine)
@@ -722,10 +722,6 @@ source_set("libcef_static") {
     "libcef/browser/prefs/pref_registrar.h",
     "libcef/browser/prefs/renderer_prefs.cc",
     "libcef/browser/prefs/renderer_prefs.h",
-    "libcef/browser/print_settings_impl.cc",
-    "libcef/browser/print_settings_impl.h",
-    "libcef/browser/printing/print_util.cc",
-    "libcef/browser/printing/print_util.h",
     "libcef/browser/process_util_impl.cc",
     "libcef/browser/request_context_handler_map.cc",
     "libcef/browser/request_context_handler_map.h",
@@ -959,7 +955,6 @@ source_set("libcef_static") {
     "//chrome:resources",
     "//chrome:strings",
     "//chrome/common:buildflags",
-    "//chrome/services/printing:lib",
     "//components/certificate_transparency",
     "//components/component_updater",
     "//components/content_settings/core/browser",
@@ -971,16 +966,9 @@ source_set("libcef_static") {
     "//components/media_router/common/mojom:media_router",
     "//components/navigation_interception",
     "//components/network_session_configurator/common",
-    "//components/pdf/browser",
-    "//components/pdf/renderer",
     "//components/plugins/renderer",
     "//components/pref_registry",
-    "//components/printing/browser",
-    "//components/printing/common",
-    "//components/printing/renderer",
     "//components/proxy_config",
-    "//components/services/print_compositor/public/cpp",
-    "//components/services/print_compositor/public/mojom",
     "//components/update_client",
     "//components/url_formatter",
     "//components/user_prefs",
@@ -1004,7 +992,6 @@ source_set("libcef_static") {
     "//ipc",
     "//media",
     "//net",
-    "//pdf",
     "//printing/buildflags",
     "//services/network:network_service",
     "//services/network/public/cpp",
@@ -1064,14 +1051,46 @@ source_set("libcef_static") {
     ]
   }
 
+  # Roves: printing and the PDF viewer only when enabled.
+  if (enable_printing) {
+    sources += [
+      "libcef/browser/print_settings_impl.cc",
+      "libcef/browser/print_settings_impl.h",
+      "libcef/browser/printing/print_util.cc",
+      "libcef/browser/printing/print_util.h",
+    ]
+    deps += [
+      "//chrome/services/printing:lib",
+      "//components/printing/browser",
+      "//components/printing/common",
+      "//components/printing/renderer",
+      "//components/services/print_compositor/public/cpp",
+      "//components/services/print_compositor/public/mojom",
+    ]
+    if (is_linux) {
+      sources += [
+        "libcef/browser/printing/print_dialog_linux.cc",
+        "libcef/browser/printing/print_dialog_linux.h",
+      ]
+    }
+  }
+  if (!enable_printing) {
+    sources += [ "libcef/browser/print_settings_stub.cc" ]
+  }
+  if (enable_pdf) {
+    deps += [
+      "//components/pdf/browser",
+      "//components/pdf/renderer",
+      "//pdf",
+    ]
+  }
+
   if (is_linux) {
     sources += includes_linux + [
       "libcef/browser/native/browser_platform_delegate_native_linux.cc",
       "libcef/browser/native/browser_platform_delegate_native_linux.h",
       "libcef/browser/osr/browser_platform_delegate_osr_linux.cc",
       "libcef/browser/osr/browser_platform_delegate_osr_linux.h",
-      "libcef/browser/printing/print_dialog_linux.cc",
-      "libcef/browser/printing/print_dialog_linux.h",
       "libcef/common/util_linux.h",
       "libcef/common/util_linux.cc",
     ]
@@ -1550,7 +1569,6 @@ make_pack_header("resources") {
     "$root_gen_dir/chrome/grit/browser_resources.h",
     "$root_gen_dir/chrome/grit/common_resources.h",
     "$root_gen_dir/chrome/grit/component_extension_resources.h",
-    "$root_gen_dir/chrome/grit/pdf_resources.h",
     "$root_gen_dir/chrome/grit/renderer_resources.h",
     "$root_gen_dir/components/grit/components_resources.h",
     "$root_gen_dir/components/grit/dev_ui_components_resources.h",
@@ -1579,7 +1597,6 @@ make_pack_header("resources") {
     "//base/tracing/protos:chrome_track_event_resources",
     "//chrome/browser:resources",
     "//chrome/browser/resources:component_extension_resources",
-    "//chrome/browser/resources/pdf:resources",
     "//chrome/common:resources",
     "//chrome/renderer:resources",
     "//components/resources:components_resources",
@@ -1600,6 +1617,12 @@ make_pack_header("resources") {
     "//ui/views/resources:resources_grd",
     "//ui/webui/resources:resources_grit",
   ]
+
+  # Roves: the PDF viewer's resources only when it is built.
+  if (enable_pdf) {
+    inputs += [ "$root_gen_dir/chrome/grit/pdf_resources.h" ]
+    deps += [ "//chrome/browser/resources/pdf:resources" ]
+  }
 }
 
 # Generate cef_pack_strings.h.

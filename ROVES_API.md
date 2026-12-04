@@ -11,8 +11,16 @@ branch `roves/154.0.8037.98`).
 No function, structure, handler or enum of CEF's C API (`include/capi`) or C++
 API (`include/`) was added, removed or changed. The library exports the same
 symbols as upstream, so cef-rs `154.x` (`cef-dll-sys`) keeps working through
-`CEF_PATH` with no change. Features the fork removes are browser features that
-no CEF API exposes to a windowless embedder.
+`CEF_PATH` with no change.
+
+Where a feature is no longer built, its API stays and does nothing:
+
+| API | Behaviour in this build |
+|---|---|
+| `CefBrowserHost::Print()` | does nothing (printing is not built) |
+| `CefBrowserHost::PrintToPDF()` | calls `OnPdfPrintFinished("", false)` at once |
+| `CefPrintSettings::Create()` | returns null (only `CefPrintHandler`, Linux, uses it; never called) |
+| `cef_pack_resources.h` | has no `IDR_PDF_*` ids (the PDF viewer's resources are not built) |
 
 ## Added: Chromium command-line switches
 
@@ -83,8 +91,10 @@ These change what a page or an embedder sees, though no API was added:
   validation layers, the enterprise screenshot protection and telemetry
   reporting.
 - **Off at run time, code still built:** structured metrics recording.
+- **Not in the build since `-roves.4`:** the PDF viewer (pdfium), printing,
+  print preview (`window.print()` does nothing).
 - **Decided but still built** (need CEF/Chromium code changes, see
-  `ROVES_CHANGES.md` and `TODO.md`): PDF viewer, printing, extensions,
+  `ROVES_CHANGES.md` and `TODO.md`): extensions,
   Widevine, browser UI strings and languages, Chrome-style browser UI,
   autofill, sync, browser AI.
 - **`LASTCHANGE`:** builds from a shallow checkout of the fork take the build

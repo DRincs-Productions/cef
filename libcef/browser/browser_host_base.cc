@@ -14,7 +14,10 @@
 #include "cef/libcef/browser/hang_monitor.h"
 #include "cef/libcef/browser/image_impl.h"
 #include "cef/libcef/browser/navigation_entry_impl.h"
+#include "printing/buildflags/buildflags.h"
+#if BUILDFLAG(ENABLE_PRINTING)
 #include "cef/libcef/browser/printing/print_util.h"
+#endif
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/frame_util.h"
 #include "cef/libcef/common/net/url_util.h"
@@ -614,9 +617,11 @@ void CefBrowserHostBase::Print() {
     return;
   }
 
+#if BUILDFLAG(ENABLE_PRINTING)
   const bool print_preview_disabled =
       !platform_delegate_ || !platform_delegate_->IsPrintPreviewSupported();
   print_util::Print(web_contents, print_preview_disabled);
+#endif
 }
 
 void CefBrowserHostBase::PrintToPDF(const CefString& path,
@@ -628,12 +633,19 @@ void CefBrowserHostBase::PrintToPDF(const CefString& path,
     return;
   }
 
+#if BUILDFLAG(ENABLE_PRINTING)
   auto web_contents = GetWebContents();
   if (!web_contents) {
     return;
   }
 
   print_util::PrintToPDF(web_contents, path, settings, callback);
+#else
+  // Roves: printing is not built; the API stays and reports failure.
+  if (callback) {
+    callback->OnPdfPrintFinished(CefString(), false);
+  }
+#endif
 }
 
 void CefBrowserHostBase::Find(const CefString& searchText,

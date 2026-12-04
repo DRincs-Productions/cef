@@ -372,6 +372,12 @@ def GetRecommendedDefaultArgs():
   result['enterprise_screenshot_protection'] = False
   result['enterprise_telomere_reporting'] = False
   result['structured_metrics_enabled'] = False
+  # PDF viewer (pdfium), print preview and printing: Roves shows a game,
+  # never a document (on Windows printing needs pdfium anyway). The CEF API
+  # stays: CefBrowserHost::Print does nothing, PrintToPDF reports failure,
+  # CefPrintSettings::Create returns null.
+  result['enable_pdf'] = False
+  result['enable_printing'] = False
 
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in

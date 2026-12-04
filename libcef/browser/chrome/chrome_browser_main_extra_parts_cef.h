@@ -12,7 +12,9 @@
 #include "cef/libcef/browser/request_context_impl.h"
 #include "chrome/browser/chrome_browser_main_extra_parts.h"
 
-#if BUILDFLAG(IS_LINUX)
+#include "printing/buildflags/buildflags.h"
+
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_PRINTING)
 #include "printing/printing_context_linux.h"
 
 class CefPrintingContextLinuxDelegate;
@@ -61,7 +63,7 @@ class ChromeBrowserMainExtraPartsCef : public ChromeBrowserMainExtraParts {
   scoped_refptr<base::SingleThreadTaskRunner> user_visible_task_runner_;
   scoped_refptr<base::SingleThreadTaskRunner> user_blocking_task_runner_;
 
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_PRINTING)
   // Owns the printing delegate and print dialog factory registered in
   // ToolkitInitialized(). |printing_delegate_| is declared first so it is
   // destroyed after |print_dialog_factory_|; the destructor clears the global
