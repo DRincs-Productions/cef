@@ -132,7 +132,7 @@ def automate_cmd(work_dir, force_clean):
 
 
 def run_automate(work_dir, official, force_clean):
-  env = build_env(official)
+  env = build_env(official, symbols=official)
   cmd = automate_cmd(work_dir, force_clean) + [
       '--build-target=cefsimple',
       '--minimal-distrib-only',

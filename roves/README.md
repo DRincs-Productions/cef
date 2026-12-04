@@ -25,10 +25,11 @@ number goes next to them:
 It runs `tools/automate/automate-git.py` with: CEF from this fork at the current
 commit, Chromium from the fork without history, Release x64 only, `cefsimple`
 as the target (no `cefclient`, no tests), minimal distribution, no docs, and
-`symbol_level=1 blink_symbol_level=0 v8_symbol_level=0`. `--dev` makes a
-non-official build (faster to compile, slower at runtime); release builds are
-official with Chrome's PGO profiles, like upstream CEF. Extra GN args can be
-passed with the `GN_DEFINES` environment variable.
+`blink_symbol_level=0 v8_symbol_level=0`. `--dev` makes a non-official
+build with `symbol_level=0` to reduce link time and memory use, with less
+complete crash stacks. Official release builds use `symbol_level=1` and
+Chrome's PGO profiles. Extra GN args can be passed with the `GN_DEFINES`
+environment variable.
 
 The work dir is kept between runs: later builds only recompile what changed.
 Output in `<work-dir>\out`:
