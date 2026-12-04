@@ -8,6 +8,10 @@
 name: Roves CEF verify (Windows x64, sharded)
 
 on:
+  # Manual only: from the Actions page, or by pushing the branch roves/verify
+  # on purpose (no other push starts it).
+  push:
+    branches: [roves/verify]
   workflow_dispatch:
 
 permissions:
