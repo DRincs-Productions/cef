@@ -346,7 +346,8 @@ def GetRecommendedDefaultArgs():
   # extractors, the contextual tasks composebox and memory coordinator WebUI,
   # the IPC fuzzer hooks and the test pseudo-locales.
   result['enable_hosted_apps'] = False
-  result['enable_extractors'] = False
+  # enable_extractors stays on: the image_writer_private extension API includes
+  # its constants.mojom unconditionally (found by the sharded compile).
   result['enable_webui_contextual_tasks_composebox'] = False
   result['enable_memory_coordinator_internals'] = False
   result['enable_ipc_fuzzer'] = False
