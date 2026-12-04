@@ -366,11 +366,10 @@ def GetRecommendedDefaultArgs():
   # Browser-only features with GN switches (checked with gn gen; the other
   # enterprise_* args are required by chrome/browser and need code changes;
   # enterprise_proxy: chrome_content_browser_client.cc calls it anyway):
-  # enterprise screenshot protection and telemetry reporting, Gemini in
-  # Chrome resources, structured metrics (telemetry; CEF sends none).
+  # enterprise screenshot protection and telemetry reporting, structured
+  # metrics recording (the library still compiles; CEF sends nothing).
   result['enterprise_screenshot_protection'] = False
   result['enterprise_telomere_reporting'] = False
-  result['enable_glic_internal_resources'] = False
   result['structured_metrics_enabled'] = False
 
   if platform == 'windows' or platform == 'mac':

@@ -75,12 +75,18 @@ measured in the Roves player.
 
 These change what a page or an embedder sees, though no API was added:
 
-- **Not built:** PDF viewer, printing, extensions and Widevine (planned, see
-  `ROVES_CHANGES.md`). Also VR/OpenXR (WebXR), mDNS, device discovery and media remoting.
-- **Not built either:** paint preview, the RAR scanner, session restore and
-  sign-in session binding, hosted apps, the WebUI code cache, the Vulkan
-  validation layers, the enterprise screenshot protection and telemetry, Gemini in Chrome resources, and structured metrics. All of these
-  are browser application features. Every web platform API a page uses stays.
+- **Not in the build (checked against `ninja -t inputs libcef`):** WebXR
+  devices and the OpenXR runtime (the WebXR API stays and reports no device),
+  mDNS and local device discovery, media remoting, paint preview, the RAR
+  scanner, sign-in session binding, the session restore service, hosted apps,
+  page content extractors, the WebUI code cache generator, the Vulkan
+  validation layers, the enterprise screenshot protection and telemetry
+  reporting.
+- **Off at run time, code still built:** structured metrics recording.
+- **Decided but still built** (need CEF/Chromium code changes, see
+  `ROVES_CHANGES.md` and `TODO.md`): PDF viewer, printing, extensions,
+  Widevine, browser UI strings and languages, Chrome-style browser UI,
+  autofill, sync, browser AI.
 - **`LASTCHANGE`:** builds from a shallow checkout of the fork take the build
   date from the latest commit (`build/util/lastchange.py`).
 
