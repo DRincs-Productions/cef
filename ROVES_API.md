@@ -88,18 +88,30 @@ These change what a page or an embedder sees, though no API was added:
   devices and the OpenXR runtime (the WebXR API stays and reports no device),
   mDNS and local device discovery, media remoting, paint preview, the RAR
   scanner, sign-in session binding, the session restore service, hosted apps,
-  page content extractors, the WebUI code cache generator, the Vulkan
+  the WebUI code cache generator, the Vulkan
   validation layers, the enterprise screenshot protection and telemetry
   reporting.
 - **Off at run time, code still built:** structured metrics recording.
+- **Disabled in the roves.6 compile candidate:** Compose ("Help me write", the browser's AI
+  writing dialog for text fields), via upstream `enable_compose=false`
+  (`tools/gn_args.py`). No CEF API, web API, CDP, rendering or audio change;
+  the text field context menu simply has no Compose item. `ninja -t inputs
+  libcef` 171192 → 171060 (132 fewer; 12 compiled sources). Checked with
+  `gn gen --root-target=//cef:libcef` only; the sharded compile is still to
+  run (Chromium `ROVES_CHANGES.md`, change 9).
 - **Not in the build since `-roves.5`:** the DevTools front-end (the DevTools
   window's UI; CDP stays).
 - **Not in the build since `-roves.4`:** the PDF viewer (pdfium), printing,
   print preview (`window.print()` does nothing).
+- **Widevine disabled in the roves.6 compile candidate.** The upstream
+  `enable_widevine=false` flag removes its component installer (one direct
+  `libcef` object on Windows). Generic CDM infrastructure and the CEF ABI
+  remain available. GN generation passed; sharded compilation is pending.
 - **Decided but still built** (need CEF/Chromium code changes, see
   `ROVES_CHANGES.md` and `TODO.md`): extensions,
-  Widevine, browser UI strings and languages, Chrome-style browser UI,
-  autofill, sync, browser AI.
+  browser UI strings and languages, Chrome-style browser UI,
+  autofill, sync, the rest of browser AI (Gemini/glic, Lens, on-device
+  models).
 - **`LASTCHANGE`:** builds from a shallow checkout of the fork take the build
   date from the latest commit (`build/util/lastchange.py`).
 

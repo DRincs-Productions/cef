@@ -383,6 +383,13 @@ def GetRecommendedDefaultArgs():
   # packed instead of building third_party/devtools-frontend (Chromium fork,
   # content/browser/devtools/features.gni).
   result['roves_devtools_frontend_resources'] = False
+  # Compose ("Help me write"): the browser's AI writing dialog for text
+  # fields (chrome/browser/compose and its views/WebUI). Upstream switch
+  # (components/compose/features.gni); no web platform API depends on it.
+  result['enable_compose'] = False
+
+  # Roves does not ship the proprietary Widevine CDM.
+  result['enable_widevine'] = False
 
   if platform == 'windows' or platform == 'mac':
     # A browser specific value of at least 32 characters that will be used in
@@ -434,8 +441,6 @@ def GetRequiredArgs():
   """
   result = {
       'optimize_webui': True,
-      # Enable support for Widevine CDM.
-      'enable_widevine': True,
 
       # Don't use the chrome style plugin.
       'clang_use_chrome_plugins': False,

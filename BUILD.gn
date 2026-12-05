@@ -254,9 +254,6 @@ if (is_linux) {
 # Roves: Print Preview, printing and the PDF viewer may be off
 # (enable_printing/enable_pdf=false); the code below follows the flags.
 
-# Enable support for Widevine CDM.
-assert(enable_widevine)
-
 if (is_mac || is_win) {
   # Enable Widevine CDM host verification and storage ID.
   assert(enable_cdm_host_verification)
@@ -1005,8 +1002,6 @@ source_set("libcef_static") {
     "//third_party/hunspell",
     "//third_party/leveldatabase",
     "//third_party/libxml:libxml",
-    "//third_party/widevine/cdm:headers",
-    "//third_party/widevine/cdm",
     "//third_party/icu",
     "//third_party/zlib:minizip",
     "//ui/base",
@@ -1024,6 +1019,13 @@ source_set("libcef_static") {
     "//url",
     "//v8",
   ]
+
+  if (enable_widevine) {
+    deps += [
+      "//third_party/widevine/cdm",
+      "//third_party/widevine/cdm:headers",
+    ]
+  }
 
   if (is_win) {
     sources += includes_win + [
