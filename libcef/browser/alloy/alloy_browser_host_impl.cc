@@ -80,7 +80,9 @@ const char* kAllowedWebUIHosts[] = {
     chrome::kChromeUINetInternalsHost,
     content::kChromeUINetworkErrorHost,
     content::kChromeUINetworkErrorsListingHost,
+#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
     chrome::kChromeUIPrintHost,
+#endif
     content::kChromeUIProcessInternalsHost,
     content::kChromeUIResourcesHost,
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
