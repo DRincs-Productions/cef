@@ -19,12 +19,16 @@ See roves/README.md for the machine requirements.
 
 import argparse
 import hashlib
+import http.server
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import time
 import zipfile
 
 CEF_URL = 'https://github.com/DRincs-Productions/cef.git'
@@ -338,6 +342,86 @@ def zip_dir(folder, zip_path):
   return h.hexdigest()
 
 
+def smoke_headless(executable):
+  """Check loopback, script execution, persistent storage, and frame capture."""
+  page = b"""<!doctype html><meta charset=utf-8><title>starting</title>
+<style>body { background: #080; }</style>
+<script>
+document.title = localStorage.getItem('roves-smoke') || 'first-launch';
+localStorage.setItem('roves-smoke', 'storage-restored');
+</script>"""
+
+  class Handler(http.server.BaseHTTPRequestHandler):
+
+    def do_GET(self):
+      self.send_response(200)
+      self.send_header('Content-Type', 'text/html; charset=utf-8')
+      self.send_header('Content-Length', str(len(page)))
+      self.end_headers()
+      self.wfile.write(page)
+
+  with http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+    worker = threading.Thread(target=server.serve_forever)
+    worker.start()
+    try:
+      url = 'http://127.0.0.1:%d/' % server.server_port
+      with tempfile.TemporaryDirectory() as temp_dir:
+        profile = os.path.join(temp_dir, 'profile')
+        command = [executable, '--user-data-dir=' + profile]
+        for marker in ('first-launch', 'storage-restored'):
+          dom = subprocess.check_output(command + ['--dump-dom', url],
+                                        text=True, timeout=60)
+          if '<title>%s</title>' % marker not in dom:
+            raise RuntimeError('Headless DOM did not contain %s' % marker)
+        screenshot = os.path.join(temp_dir, 'frame.png')
+        subprocess.check_call(
+            command + ['--window-size=320,240', '--force-device-scale-factor=1',
+                       '--screenshot=' + screenshot, url], timeout=60)
+        with open(screenshot, 'rb') as frame:
+          header = frame.read(24)
+        if (header[:8] != bytes.fromhex('89504e470d0a1a0a') or
+            header[12:16] != b'IHDR' or
+            int.from_bytes(header[16:20], 'big') != 320 or
+            int.from_bytes(header[20:24], 'big') != 240):
+          raise RuntimeError('Headless did not produce the expected PNG frame')
+    finally:
+      server.shutdown()
+      worker.join()
+
+
+def run_bootstrap_reference(work_dir, force_clean):
+  """Build and exercise Chromium's standalone Windows embedder."""
+  start = time.monotonic()
+  src, env = prepare_verify(work_dir, force_clean)
+  out_dir = os.path.join(src, 'out', 'Release_GN_x64')
+  check_browser_graph(out_dir, '//headless:headless_shell', src=src, env=env)
+  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  run_ninja_reporting([ninja, '-C', out_dir, 'headless_shell'], src, env)
+  smoke_headless(os.path.join(out_dir, 'headless_shell.exe'))
+  log('Headless reference built and passed the smoke test in %.1f minutes' %
+      ((time.monotonic() - start) / 60))
+
+
+def check_browser_graph(out_dir, target, src=None, env=None):
+  """Fail if a generated target builds any part of //chrome/browser."""
+  src = src or os.path.dirname(ROOT)
+  gn = os.path.join(src, 'buildtools', 'win', 'gn.exe')
+  output = subprocess.check_output(
+      [gn, 'desc', os.path.abspath(out_dir), target, 'deps', '--all'],
+      cwd=src, env=env if env is not None else build_env(official=False),
+      text=True)
+  forbidden = sorted({
+      line.strip() for line in output.splitlines()
+      if re.match(r'^//chrome/browser(?:[/:]|$)', line.strip())
+  })
+  if forbidden:
+    for label in forbidden[:20]:
+      log(label)
+    sys.exit('%s has %d //chrome/browser dependencies' %
+             (target, len(forbidden)))
+  log('%s has no //chrome/browser dependencies' % target)
+
+
 def main():
   parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   parser.add_argument('--work-dir',
@@ -362,16 +446,30 @@ def main():
                       help='Compile shard I of N of the libcef object files '
                       '(no linking, no distribution). Used by '
                       'roves-verify.yml to spread the build over runners.')
+  parser.add_argument('--check-browser-graph', metavar='OUT_DIR',
+                      help='Check a generated GN graph for dependencies on '
+                      '//chrome/browser without building.')
+  parser.add_argument('--graph-target', default='//cef:libcef',
+                      help='GN label to audit (default: //cef:libcef).')
+  parser.add_argument('--bootstrap-reference', action='store_true',
+                      help='Build and smoke-test standalone Chromium Headless.')
   args = parser.parse_args()
 
   if sys.platform != 'win32':
     sys.exit('This script builds the Windows distribution only.')
+  if args.check_browser_graph:
+    check_browser_graph(args.check_browser_graph, args.graph_target)
+    return
   check_windows_sdk()
   work_dir = os.path.abspath(args.work_dir)
   os.makedirs(work_dir, exist_ok=True)
   tag = chromium_tag()
   log('CEF %s, Chromium %s, work dir %s' % (git('rev-parse', '--short', 'HEAD'),
                                            tag, work_dir))
+
+  if args.bootstrap_reference:
+    run_bootstrap_reference(work_dir, args.force_clean)
+    return
 
   if args.shard:
     index, count = (int(n) for n in args.shard.split('/'))

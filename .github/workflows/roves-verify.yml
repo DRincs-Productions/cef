@@ -9,27 +9,27 @@ name: Roves CEF verify (Windows x64, sharded)
 
 on:
   # Manual only: from the Actions page, or by pushing the branch roves/verify
-  # on purpose (no other push starts it).
+  # on purpose. The bootstrap branch runs only the standalone reference.
   push:
-    branches: [roves/verify]
+    branches: [roves/verify, roves/bootstrap-reference]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: roves-cef-verify
+  group: ${{ github.ref_name == 'roves/bootstrap-reference' && 'roves-cef-bootstrap-reference' || 'roves-cef-verify' }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: verify shard ${{ matrix.shard }}/16
+    name: ${{ matrix.shard == 0 && 'Chromium Headless bootstrap reference' || format('verify shard {0}/16', matrix.shard) }}
     runs-on: windows-2025
     timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: ${{ fromJSON(github.ref_name == 'roves/bootstrap-reference' && '[0]' || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]') }}
     steps:
       - uses: actions/checkout@v4.2.2
 
@@ -80,7 +80,13 @@ jobs:
           "ROVES_CEF_WORK_DIR=$dir" >> $env:GITHUB_ENV
           "::notice::work dir $dir ($([math]::Round($best.Free/1GB)) GB free)"
 
+      - name: Build and smoke-test the standalone bootstrap reference
+        if: matrix.shard == 0
+        shell: pwsh
+        run: python roves/build.py --bootstrap-reference
+
       - name: Compile
+        if: matrix.shard != 0
         shell: pwsh
         run: python roves/build.py --shard ${{ matrix.shard }}/16
 

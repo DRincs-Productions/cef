@@ -108,3 +108,25 @@ Full development and release runtime builds use their normal snapshots.
 Compile-only checks also skip CEF's dependency on repacking Chromium's final
 resource packs. Generated resource headers remain dependencies, and complete
 runtime builds still package the resources and locales.
+
+### Checking the experimental bootstrap graph
+
+From the CEF checkout inside Chromium, run the graph check against an existing
+Windows GN output directory:
+
+```powershell
+python roves/build.py --check-browser-graph ../out/Release_GN_x64
+```
+
+The check defaults to `//cef:libcef` and fails when the transitive dependency
+list contains any target under `//chrome/browser`. The current CEF distribution
+is expected to fail this check. Use `--graph-target //headless:headless_shell`
+with a GN directory generated for that target to evaluate Chromium Headless as
+a reference. This check covers the generated build graph. Compile, link,
+packaging and player tests are separate gates.
+
+The branch `roves/bootstrap-reference` runs the Windows standalone Chromium
+Headless reference on a GitHub-hosted runner. It checks the graph, builds and
+links `headless_shell.exe`, and verifies loopback JavaScript, local storage
+across launches and PNG output. It does not publish artifacts or exercise
+the Roves player or the CEF ABI.
