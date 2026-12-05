@@ -104,3 +104,7 @@ RAM (64 GB for official builds, which use ThinLTO).
 Compile-only verification also disables the Blink V8 context snapshot to
 avoid building its generator and dependencies on the hosted runners.
 Full development and release runtime builds use their normal snapshots.
+
+Compile-only checks also skip CEF's dependency on repacking Chromium's final
+resource packs. Generated resource headers remain dependencies, and complete
+runtime builds still package the resources and locales.

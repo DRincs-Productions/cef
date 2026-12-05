@@ -153,7 +153,7 @@ def prepare_verify(work_dir, force_clean):
   """
   env = build_env(official=False, symbols=False)
   # Compile checks do not need the generated Blink context snapshot.
-  env['GN_DEFINES'] += ' use_v8_context_snapshot=false'
+  env['GN_DEFINES'] += ' use_v8_context_snapshot=false roves_compile_only=true'
   cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
   log(' '.join(cmd))
   subprocess.check_call(cmd, env=env)

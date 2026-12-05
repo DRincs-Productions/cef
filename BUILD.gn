@@ -510,6 +510,11 @@ source_set("libcef_test_support") {
 # libcef_static target.
 #
 
+declare_args() {
+  # Compile checks do not need the final Chromium resource packs.
+  roves_compile_only = false
+}
+
 source_set("libcef_static") {
   sources = includes_common +
             gypi_paths.autogen_cpp_includes + [
@@ -948,7 +953,6 @@ source_set("libcef_static") {
     "//base:base_static",
     "//cc",
     "//chrome:dependencies",
-    "//chrome:packed_resources",
     "//chrome:resources",
     "//chrome:strings",
     "//chrome/common:buildflags",
@@ -1019,6 +1023,10 @@ source_set("libcef_static") {
     "//url",
     "//v8",
   ]
+
+  if (!roves_compile_only) {
+    deps += [ "//chrome:packed_resources" ]
+  }
 
   if (enable_widevine) {
     deps += [
