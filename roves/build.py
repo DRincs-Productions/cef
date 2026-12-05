@@ -152,6 +152,8 @@ def prepare_verify(work_dir, force_clean):
   Returns (src dir, environment with depot_tools on PATH).
   """
   env = build_env(official=False, symbols=False)
+  # Compile checks do not need the generated Blink context snapshot.
+  env['GN_DEFINES'] += ' use_v8_context_snapshot=false'
   cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
   log(' '.join(cmd))
   subprocess.check_call(cmd, env=env)
@@ -184,8 +186,8 @@ def run_verify(work_dir, targets, force_clean):
 
 
 # Objects whose build waits for most of Chromium: every file of CEF's own code
-# (libcef_static) depends on the V8 context snapshot, the graphics DLLs and
-# V8's tools, about 32,000 compilations. They get a shard of their own.
+# (libcef_static) has a large shared dependency graph. They get a shard
+# of their own to avoid repeating those dependencies across the matrix.
 HEAVY_PREFIXES = ('obj/cef/',)
 
 

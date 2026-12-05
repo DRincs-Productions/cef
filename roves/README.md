@@ -100,3 +100,7 @@ RAM (64 GB for official builds, which use ThinLTO).
 4. In this fork, enable Actions (Actions tab).
 5. Optional: set the runner's `ROVES_CEF_WORK_DIR` environment variable to the
    work dir (default `C:\roves-cef-build`).
+
+Compile-only verification also disables the Blink V8 context snapshot to
+avoid building its generator and dependencies on the hosted runners.
+Full development and release runtime builds use their normal snapshots.
