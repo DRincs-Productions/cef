@@ -9,21 +9,23 @@ name: Roves CEF verify (Windows x64, sharded)
 
 on:
   # Manual only: from the Actions page, or by pushing the branch roves/verify
-  # on purpose. The bootstrap branch runs only the standalone reference.
+  # on purpose. The bootstrap branch runs only the standalone reference;
+  # roves/verify-content compiles libcef with the content-only bootstrap
+  # (GN arg roves_content_bootstrap=true).
   push:
-    branches: [roves/verify, roves/bootstrap-reference]
+    branches: [roves/verify, roves/verify-content, roves/bootstrap-reference]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.ref_name == 'roves/bootstrap-reference' && 'roves-cef-bootstrap-reference' || 'roves-cef-verify' }}
+  group: ${{ github.ref_name == 'roves/bootstrap-reference' && 'roves-cef-bootstrap-reference' || github.ref_name == 'roves/verify-content' && 'roves-cef-verify-content' || 'roves-cef-verify' }}
   cancel-in-progress: true
 
 jobs:
   verify:
-    name: ${{ github.ref_name == 'roves/bootstrap-reference' && format('Headless shard {0}/16', matrix.shard) || format('verify shard {0}/16', matrix.shard) }}
+    name: ${{ github.ref_name == 'roves/bootstrap-reference' && format('Headless shard {0}/16', matrix.shard) || github.ref_name == 'roves/verify-content' && format('content verify shard {0}/16', matrix.shard) || format('verify shard {0}/16', matrix.shard) }}
     runs-on: windows-2025
     timeout-minutes: 355
     strategy:
@@ -67,6 +69,8 @@ jobs:
       - name: Compile
         if: github.ref_name != 'roves/bootstrap-reference'
         shell: pwsh
+        env:
+          GN_DEFINES: ${{ github.ref_name == 'roves/verify-content' && 'roves_content_bootstrap=true' || '' }}
         run: python roves/build.py --shard ${{ matrix.shard }}/16
 
       # Ninja's per-step timings, to split future shards by measured cost

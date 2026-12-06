@@ -17,8 +17,11 @@
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/download_item_impl.h"
 #include "cef/libcef/browser/thread_util.h"
-#include "chrome/browser/profiles/profile.h"
+#include "cef/libcef/features/features.h"
 #include "chrome/common/pref_names.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "chrome/browser/profiles/profile.h"
+#endif
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_item_utils.h"
@@ -423,12 +426,16 @@ bool CefDownloadManagerDelegateImpl::DetermineDownloadTarget(
     if (const auto& response_headers = item->GetResponseHeaders()) {
       response_headers->GetCharset(&charset);
     }
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+    // Roves content-only bootstrap: no Profile prefs; net::GenerateFileName
+    // then decodes such names without a default charset.
     if (charset.empty()) {
       if (auto* profile = Profile::FromBrowserContext(
               content::DownloadItemUtils::GetBrowserContext(item))) {
         charset = profile->GetPrefs()->GetString(prefs::kDefaultCharset);
       }
     }
+#endif
 
     base::FilePath suggested_name = net::GenerateFileName(
         item->GetURL(), item->GetContentDisposition(), charset,

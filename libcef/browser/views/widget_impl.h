@@ -12,7 +12,10 @@
 #include "base/memory/weak_ptr.h"
 #include "cef/libcef/browser/views/color_provider_tracker.h"
 #include "cef/libcef/browser/views/widget.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/themes/theme_service_observer.h"
+#endif
 #include "ui/views/widget/widget.h"
 
 class CefWindowView;
@@ -39,8 +42,13 @@ class Profile;
 // instead of calling theme-related Widget methods directly.
 class CefWidgetImpl : public views::Widget,
                       public CefWidget,
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+                      // Roves content-only bootstrap: no ThemeService.
+                      public CefColorProviderTracker::Observer {
+#else
                       public CefColorProviderTracker::Observer,
                       public ThemeServiceObserver {
+#endif
  public:
   explicit CefWidgetImpl(CefWindowView* window_view);
   ~CefWidgetImpl() override;
@@ -70,8 +78,10 @@ class CefWidgetImpl : public views::Widget,
   void OnNativeThemeUpdated(ui::NativeTheme* observed_theme) override;
   ui::ColorProviderKey GetColorProviderKey() const override;
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // ThemeServiceObserver methods:
   void OnThemeChanged() override;
+#endif
 
  private:
   void NotifyThemeColorsChanged(bool chrome_theme, bool call_theme_changed);

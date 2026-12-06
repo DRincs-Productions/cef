@@ -10,10 +10,14 @@
 #include "cef/libcef/browser/prefs/pref_helper.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/api_version_util.h"
+#include "cef/libcef/features/features.h"
+#include "components/prefs/pref_service.h"
+#include "components/variations/synthetic_trials_active_group_id_provider.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/about_flags.h"
 #include "chrome/browser/browser_process.h"
-#include "components/variations/synthetic_trials_active_group_id_provider.h"
 #include "components/webui/flags/pref_service_flags_storage.h"
+#endif
 
 namespace {
 
@@ -25,36 +29,61 @@ std::string GetActiveGroupNameAsString(
   return result;
 }
 
+// Roves content-only bootstrap: there is no Chrome local state yet (TODO.md);
+// the global preference API then reports no preferences.
+PrefService* LocalState() {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return nullptr;
+#else
+  return g_browser_process->local_state();
+#endif
+}
+
 }  // namespace
 
 bool CefGlobalPreferenceManagerImpl::HasPreference(const CefString& name) {
   CEF_REQUIRE_UIT_RETURN(false);
-  return pref_helper::HasPreference(g_browser_process->local_state(), name);
+  if (!LocalState()) {
+    return false;
+  }
+  return pref_helper::HasPreference(LocalState(), name);
 }
 
 CefRefPtr<CefValue> CefGlobalPreferenceManagerImpl::GetPreference(
     const CefString& name) {
   CEF_REQUIRE_UIT_RETURN(nullptr);
-  return pref_helper::GetPreference(g_browser_process->local_state(), name);
+  if (!LocalState()) {
+    return nullptr;
+  }
+  return pref_helper::GetPreference(LocalState(), name);
 }
 
 CefRefPtr<CefDictionaryValue> CefGlobalPreferenceManagerImpl::GetAllPreferences(
     bool include_defaults) {
   CEF_REQUIRE_UIT_RETURN(nullptr);
-  return pref_helper::GetAllPreferences(g_browser_process->local_state(),
+  if (!LocalState()) {
+    return nullptr;
+  }
+  return pref_helper::GetAllPreferences(LocalState(),
                                         include_defaults);
 }
 
 bool CefGlobalPreferenceManagerImpl::CanSetPreference(const CefString& name) {
   CEF_REQUIRE_UIT_RETURN(false);
-  return pref_helper::CanSetPreference(g_browser_process->local_state(), name);
+  if (!LocalState()) {
+    return false;
+  }
+  return pref_helper::CanSetPreference(LocalState(), name);
 }
 
 bool CefGlobalPreferenceManagerImpl::SetPreference(const CefString& name,
                                                    CefRefPtr<CefValue> value,
                                                    CefString& error) {
   CEF_REQUIRE_UIT_RETURN(false);
-  return pref_helper::SetPreference(g_browser_process->local_state(), name,
+  if (!LocalState()) {
+    return false;
+  }
+  return pref_helper::SetPreference(LocalState(), name,
                                     value, error);
 }
 
@@ -64,7 +93,11 @@ CefGlobalPreferenceManagerImpl::AddPreferenceObserver(
     CefRefPtr<CefPreferenceObserver> observer) {
   CEF_API_REQUIRE_ADDED(13401);
   CEF_REQUIRE_UIT_RETURN(nullptr);
-  return CefContext::Get()->GetPrefRegistrar()->AddObserver(name, observer);
+  auto* registrar = CefContext::Get()->GetPrefRegistrar();
+  if (!registrar) {
+    return nullptr;
+  }
+  return registrar->AddObserver(name, observer);
 }
 
 // static
@@ -80,7 +113,9 @@ void CefPreferenceManager::GetChromeVariationsAsSwitches(
 
   switches.clear();
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // Based on ChromeFeatureListCreator::ConvertFlagsToSwitches().
+  // Roves content-only bootstrap: no about:flags storage, so no switches.
 
   flags_ui::PrefServiceFlagsStorage flags_storage(
       g_browser_process->local_state());
@@ -93,6 +128,7 @@ void CefPreferenceManager::GetChromeVariationsAsSwitches(
       switches.push_back(arg);
     }
   }
+#endif
 }
 
 // static

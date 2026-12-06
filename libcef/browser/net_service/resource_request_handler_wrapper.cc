@@ -22,8 +22,11 @@
 #include "cef/libcef/common/net_service/net_service_util.h"
 #include "cef/libcef/common/request_impl.h"
 #include "cef/libcef/common/response_impl.h"
-#include "chrome/browser/profiles/profile.h"
+#include "cef/libcef/features/features.h"
 #include "components/language/core/browser/pref_names.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "chrome/browser/profiles/profile.h"
+#endif
 #include "components/prefs/pref_service.h"
 #include "content/browser/renderer_host/frame_tree_node.h"
 #include "content/browser/renderer_host/render_frame_host_impl.h"
@@ -260,8 +263,8 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
                     const base::RepeatingClosure& unhandled_request_callback) {
       CEF_REQUIRE_UIT();
 
-      auto profile = Profile::FromBrowserContext(browser_context);
-      auto cef_browser_context = CefBrowserContext::FromProfile(profile);
+      auto cef_browser_context =
+          CefBrowserContext::FromBrowserContext(browser_context);
       browser_context_getter_ = cef_browser_context->getter();
       iothread_state_ = cef_browser_context->iothread_state();
       CHECK(iothread_state_);
@@ -287,7 +290,12 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
       unhandled_request_callback_ = unhandled_request_callback;
 
       // Default values for standard headers.
-      accept_language_ = browser_prefs::GetAcceptLanguageList(profile);
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+      accept_language_ = browser_prefs::GetAcceptLanguageList(browser_context);
+#else
+      accept_language_ = browser_prefs::GetAcceptLanguageList(
+          Profile::FromBrowserContext(browser_context));
+#endif
       DCHECK(!accept_language_.empty());
       user_agent_ =
           CefAppManager::Get()->GetContentClient()->browser()->GetUserAgent();

@@ -13,6 +13,10 @@
 
 class SimpleFactoryKey;
 
+namespace cef {
+class DownloadManagerDelegate;
+}
+
 namespace headless {
 class HeadlessBrowserContextOptions;
 class HeadlessClientHintsControllerDelegate;
@@ -97,6 +101,8 @@ class RovesBrowserContext : public CefBrowserContext,
   std::unique_ptr<headless::HeadlessPermissionManager> permission_manager_;
   std::unique_ptr<headless::HeadlessClientHintsControllerDelegate>
       hints_delegate_;
+  // CEF's download delegate (CefDownloadHandler), created on first use.
+  std::unique_ptr<cef::DownloadManagerDelegate> download_manager_delegate_;
 };
 
 #endif  // CEF_LIBCEF_BROWSER_ROVES_ROVES_BROWSER_CONTEXT_H_

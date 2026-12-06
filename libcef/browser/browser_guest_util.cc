@@ -4,9 +4,9 @@
 
 #include "cef/libcef/browser/browser_guest_util.h"
 
-#include "chrome/browser/browser_process.h"
 #include "printing/buildflags/buildflags.h"
 #if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/printing/print_preview_dialog_controller.h"
 #endif
 #include "content/browser/browser_plugin/browser_plugin_guest.h"

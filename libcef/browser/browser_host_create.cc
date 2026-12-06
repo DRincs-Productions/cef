@@ -5,12 +5,25 @@
 
 #include "cef/include/cef_browser.h"
 #include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
-#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
-#include "cef/libcef/browser/chrome/views/chrome_child_window.h"
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/thread_util.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
+#include "cef/libcef/browser/chrome/views/chrome_child_window.h"
+#endif
 
 namespace {
+
+// Roves content-only bootstrap: there are no Chrome style browsers, so every
+// browser is Alloy style and no Chrome child window can exist.
+bool HasChromeParentHandle(const CefWindowInfo& window_info) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return false;
+#else
+  return chrome_child_window::HasParentHandle(window_info);
+#endif
+}
 
 class CreateBrowserHelper {
  public:
@@ -168,6 +181,9 @@ CefRefPtr<CefBrowser> CefBrowserHost::GetBrowserByIdentifier(int browser_id) {
 
 // static
 bool CefBrowserCreateParams::IsChromeStyle(const CefWindowInfo* window_info) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return false;
+#else
   if (!window_info) {
     return true;
   }
@@ -175,9 +191,13 @@ bool CefBrowserCreateParams::IsChromeStyle(const CefWindowInfo* window_info) {
   // Both CHROME and DEFAULT indicate Chrome style with Chrome bootstrap.
   return window_info->runtime_style == CEF_RUNTIME_STYLE_CHROME ||
          window_info->runtime_style == CEF_RUNTIME_STYLE_DEFAULT;
+#endif
 }
 
 bool CefBrowserCreateParams::IsChromeStyle() const {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return false;
+#else
   const bool chrome_style_via_window_info = IsChromeStyle(window_info.get());
 
   if (popup_with_alloy_style_opener) {
@@ -199,6 +219,7 @@ bool CefBrowserCreateParams::IsChromeStyle() const {
 
   // Chrome style does not support windowless rendering.
   return chrome_style_via_window_info && !IsWindowless();
+#endif
 }
 
 bool CefBrowserCreateParams::IsWindowless() const {
@@ -223,14 +244,16 @@ void CefBrowserCreateParams::MaybeSetWindowInfo(
     const CefWindowInfo& new_window_info,
     bool allow_alloy_style,
     bool allow_chrome_style) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  allow_chrome_style = false;
+#endif
   if (allow_chrome_style && new_window_info.windowless_rendering_enabled) {
     // Chrome style is not supported with windowles rendering.
     allow_chrome_style = false;
   }
 
 #if BUILDFLAG(IS_MAC)
-  if (allow_chrome_style &&
-      chrome_child_window::HasParentHandle(new_window_info)) {
+  if (allow_chrome_style && HasChromeParentHandle(new_window_info)) {
     // Chrome style is not supported with native parent on MacOS. See issue
     // #3294.
     allow_chrome_style = false;
@@ -252,8 +275,7 @@ void CefBrowserCreateParams::MaybeSetWindowInfo(
 
   const bool is_chrome_style =
       allow_chrome_style && IsChromeStyle(&new_window_info);
-  if (!is_chrome_style ||
-      chrome_child_window::HasParentHandle(new_window_info)) {
+  if (!is_chrome_style || HasChromeParentHandle(new_window_info)) {
     window_info = std::make_unique<CefWindowInfo>(new_window_info);
     if (!allow_chrome_style) {
       // Only Alloy style is allowed.
@@ -268,6 +290,7 @@ void CefBrowserCreateParams::MaybeSetWindowInfo(
 // static
 CefRefPtr<CefBrowserHostBase> CefBrowserHostBase::Create(
     CefBrowserCreateParams& create_params) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (create_params.IsChromeStyle()) {
     if (auto browser =
             chrome_child_window::MaybeCreateChildBrowser(create_params)) {
@@ -276,6 +299,7 @@ CefRefPtr<CefBrowserHostBase> CefBrowserHostBase::Create(
     auto browser = ChromeBrowserHostImpl::Create(create_params);
     return browser.get();
   }
+#endif
 
   auto browser = AlloyBrowserHostImpl::Create(create_params);
   return browser.get();

@@ -13,11 +13,14 @@
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/browser/views/browser_view_impl.h"
 #include "cef/libcef/common/cef_switches.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/platform_util.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/shell_integration.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
+#endif
 #include "components/prefs/pref_service.h"
 #include "content/browser/web_contents/web_contents_impl.h"
 #include "content/public/browser/render_view_host.h"
@@ -29,12 +32,19 @@ namespace {
 void ExecuteExternalProtocol(const GURL& url) {
   CEF_REQUIRE_BLOCKING();
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no shell integration (//chrome/browser). The
+  // embedder opens external URLs itself (CefRequestHandler/OnOpenURLFromTab).
+  LOG(WARNING) << "External protocols are not launched by this build: "
+               << url.scheme();
+#else
   // Check that an application is associated with the scheme.
   if (shell_integration::GetApplicationNameForScheme(url).empty()) {
     return;
   }
 
   CEF_POST_TASK(TID_UI, base::BindOnce(&platform_util::OpenExternal, url));
+#endif
 }
 
 // Default popup window delegate implementation.
@@ -533,6 +543,10 @@ void CefBrowserPlatformDelegate::SetAccessibilityState(
 }
 
 bool CefBrowserPlatformDelegate::IsPrintPreviewSupported() const {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // No print preview (//chrome/browser/printing) in this build.
+  return false;
+#else
   if (IsWindowless()) {
     // Not supported with windowless rendering.
     return false;
@@ -562,6 +576,7 @@ bool CefBrowserPlatformDelegate::IsPrintPreviewSupported() const {
   }
 
   return true;
+#endif
 }
 
 bool CefBrowserPlatformDelegate::IsMovePictureInPictureEnabled() const {

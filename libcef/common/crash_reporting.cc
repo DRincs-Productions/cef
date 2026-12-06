@@ -14,7 +14,10 @@
 #include "base/strings/string_util.h"
 #include "cef/include/cef_crash_util.h"
 #include "cef/libcef/common/cef_switches.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/common/crash_keys.h"
+#endif
 #include "components/crash/core/common/crash_key.h"
 #include "components/crash/core/common/crash_keys.h"
 #include "content/public/common/content_switches.h"
@@ -139,9 +142,13 @@ void InitCrashReporter(const base::CommandLine& command_line,
 
 // Used to exclude command-line flags from crash reporting.
 bool IsBoringCEFSwitch(const std::string& flag) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: Chrome's list is in //chrome/common:common_lib;
+  // only the CEF and Chromium switches below are skipped.
   if (crash_keys::IsBoringChromeSwitch(flag)) {
     return true;
   }
+#endif
 
   static const char* const kIgnoreSwitches[] = {
       // CEF internals.

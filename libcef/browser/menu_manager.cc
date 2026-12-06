@@ -21,7 +21,10 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 
-#if BUILDFLAG(IS_WIN)
+#include "cef/libcef/features/features.h"
+
+// Roves content-only bootstrap: no SpellcheckService (//chrome/browser).
+#if BUILDFLAG(IS_WIN) && !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/spellchecker/spellcheck_factory.h"
 #include "chrome/browser/spellchecker/spellcheck_service.h"
 #include "components/spellcheck/browser/spellcheck_platform.h"
@@ -142,7 +145,7 @@ bool CefMenuManager::CreateContextMenu(const content::ContextMenuParams& params,
 
   params_ = params;
 
-#if BUILDFLAG(IS_WIN)
+#if BUILDFLAG(IS_WIN) && !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // System spellcheck suggestions need to be queried asynchronously.
   if (query_spellcheck && !params_.misspelled_word.empty() &&
       params_.dictionary_suggestions.empty()) {

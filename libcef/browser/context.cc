@@ -18,7 +18,10 @@
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/browser/trace_subscriber.h"
 #include "cef/libcef/common/cef_switches.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/browser_process_impl.h"
+#endif
 #include "components/network_session_configurator/common/network_switches.h"
 #include "ui/base/ui_base_switches.h"
 
@@ -477,11 +480,16 @@ pref_helper::Registrar* CefContext::GetPrefRegistrar() {
   if (shutting_down_) {
     return nullptr;
   }
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no local state to observe (TODO.md).
+  return nullptr;
+#else
   if (!pref_registrar_) {
     pref_registrar_ = std::make_unique<pref_helper::Registrar>();
     pref_registrar_->Init(g_browser_process->local_state());
   }
   return pref_registrar_.get();
+#endif
 }
 
 void CefContext::PopulateGlobalRequestContextSettings(

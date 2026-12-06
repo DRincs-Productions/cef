@@ -6,7 +6,12 @@
 
 #include "base/notimplemented.h"
 #include "cef/libcef/browser/browser_platform_delegate.h"
+#include "cef/libcef/features/features.h"
+#include "content/public/browser/visibility.h"
+#include "content/public/browser/web_contents.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/platform_util.h"
+#endif
 #include "components/web_modal/web_contents_modal_dialog_manager.h"
 #include "ui/views/widget/widget.h"
 
@@ -30,7 +35,12 @@ bool AlloyWebContentsDialogHelper::IsWebContentsVisible(
   if (browser_delegate_->IsWindowless()) {
     return !browser_delegate_->IsHidden();
   } else if (auto native_view = web_contents->GetNativeView()) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+    // Roves content-only bootstrap: no platform_util (//chrome/browser).
+    return web_contents->GetVisibility() == content::Visibility::VISIBLE;
+#else
     return platform_util::IsVisible(native_view);
+#endif
   }
   DCHECK(false);
   return false;

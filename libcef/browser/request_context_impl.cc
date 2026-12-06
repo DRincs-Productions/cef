@@ -16,10 +16,15 @@
 #include "cef/libcef/common/app_manager.h"
 #include "cef/libcef/common/task_runner_impl.h"
 #include "cef/libcef/common/values_impl.h"
+#include "cef/libcef/features/features.h"
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/browser/roves/roves_media_router.h"
+#else
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
+#endif
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_task_traits.h"
@@ -37,6 +42,26 @@ using content::BrowserThread;
 namespace {
 
 base::AtomicSequenceNumber g_next_id;
+
+// Roves: preferences and content settings come from the Profile in the Chrome
+// bootstrap and from the CefBrowserContext (possibly null) in the content-only
+// bootstrap.
+PrefService* GetPrefService(CefBrowserContext* browser_context) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return browser_context->GetPrefs();
+#else
+  return browser_context->AsProfile()->GetPrefs();
+#endif
+}
+
+HostContentSettingsMap* GetSettingsMap(CefBrowserContext* browser_context) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return browser_context->GetHostContentSettingsMap();
+#else
+  return HostContentSettingsMapFactory::GetForProfile(
+      browser_context->AsProfile());
+#endif
+}
 
 class ResolveHostHelper : public network::ResolveHostClientBase {
  public:
@@ -230,12 +255,14 @@ content::BrowserContext* CefRequestContextImpl::GetBrowserContext(
   return browser_context;
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 Profile* CefRequestContextImpl::GetProfile(
     CefRefPtr<CefRequestContext> request_context) {
   auto* profile = GetCefBrowserContext(request_context)->AsProfile();
   CHECK(profile);
   return profile;
 }
+#endif
 
 bool CefRequestContextImpl::VerifyBrowserContext() const {
   if (!CEF_CURRENTLY_ON_UIT()) {
@@ -418,7 +445,10 @@ bool CefRequestContextImpl::HasPreference(const CefString& name) {
     return false;
   }
 
-  PrefService* pref_service = browser_context()->AsProfile()->GetPrefs();
+  PrefService* pref_service = GetPrefService(browser_context());
+  if (!pref_service) {
+    return {};
+  }
   return pref_helper::HasPreference(pref_service, name);
 }
 
@@ -428,7 +458,10 @@ CefRefPtr<CefValue> CefRequestContextImpl::GetPreference(
     return nullptr;
   }
 
-  PrefService* pref_service = browser_context()->AsProfile()->GetPrefs();
+  PrefService* pref_service = GetPrefService(browser_context());
+  if (!pref_service) {
+    return {};
+  }
   return pref_helper::GetPreference(pref_service, name);
 }
 
@@ -438,7 +471,10 @@ CefRefPtr<CefDictionaryValue> CefRequestContextImpl::GetAllPreferences(
     return nullptr;
   }
 
-  PrefService* pref_service = browser_context()->AsProfile()->GetPrefs();
+  PrefService* pref_service = GetPrefService(browser_context());
+  if (!pref_service) {
+    return {};
+  }
   return pref_helper::GetAllPreferences(pref_service, include_defaults);
 }
 
@@ -447,7 +483,10 @@ bool CefRequestContextImpl::CanSetPreference(const CefString& name) {
     return false;
   }
 
-  PrefService* pref_service = browser_context()->AsProfile()->GetPrefs();
+  PrefService* pref_service = GetPrefService(browser_context());
+  if (!pref_service) {
+    return {};
+  }
   return pref_helper::CanSetPreference(pref_service, name);
 }
 
@@ -458,7 +497,10 @@ bool CefRequestContextImpl::SetPreference(const CefString& name,
     return false;
   }
 
-  PrefService* pref_service = browser_context()->AsProfile()->GetPrefs();
+  PrefService* pref_service = GetPrefService(browser_context());
+  if (!pref_service) {
+    return {};
+  }
   return pref_helper::SetPreference(pref_service, name, value, error);
 }
 
@@ -471,8 +513,12 @@ CefRefPtr<CefRegistration> CefRequestContextImpl::AddPreferenceObserver(
   }
 
   if (!pref_registrar_) {
+    PrefService* pref_service = GetPrefService(browser_context());
+    if (!pref_service) {
+      return nullptr;
+    }
     pref_registrar_ = std::make_unique<pref_helper::Registrar>();
-    pref_registrar_->Init(browser_context()->AsProfile()->GetPrefs());
+    pref_registrar_->Init(pref_service);
   }
 
   return pref_registrar_->AddObserver(name, observer);
@@ -520,9 +566,13 @@ void CefRequestContextImpl::ResolveHost(
 
 CefRefPtr<CefMediaRouter> CefRequestContextImpl::GetMediaRouter(
     CefRefPtr<CefCompletionCallback> callback) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return CreateRovesMediaRouter(callback);
+#else
   CefRefPtr<CefMediaRouterImpl> media_router = new CefMediaRouterImpl();
   InitializeMediaRouterInternal(media_router, callback);
   return media_router.get();
+#endif
 }
 
 CefRefPtr<CefValue> CefRequestContextImpl::GetWebsiteSetting(
@@ -533,8 +583,7 @@ CefRefPtr<CefValue> CefRequestContextImpl::GetWebsiteSetting(
     return nullptr;
   }
 
-  auto* settings_map = HostContentSettingsMapFactory::GetForProfile(
-      browser_context()->AsProfile());
+  auto* settings_map = GetSettingsMap(browser_context());
   if (!settings_map) {
     return nullptr;
   }
@@ -577,8 +626,7 @@ cef_content_setting_values_t CefRequestContextImpl::GetContentSetting(
     return CEF_CONTENT_SETTING_VALUE_DEFAULT;
   }
 
-  auto* settings_map = HostContentSettingsMapFactory::GetForProfile(
-      browser_context()->AsProfile());
+  auto* settings_map = GetSettingsMap(browser_context());
   if (!settings_map) {
     return CEF_CONTENT_SETTING_VALUE_DEFAULT;
   }
@@ -624,8 +672,7 @@ CefRefPtr<CefRegistration> CefRequestContextImpl::AddSettingObserver(
   }
 
   if (!setting_registrar_) {
-    auto* settings_map = HostContentSettingsMapFactory::GetForProfile(
-        browser_context()->AsProfile());
+    auto* settings_map = GetSettingsMap(browser_context());
     if (!settings_map) {
       return nullptr;
     }
@@ -644,6 +691,21 @@ void CefRequestContextImpl::SetChromeColorScheme(cef_color_variant_t variant,
                      variant, user_color));
 }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+// Roves content-only bootstrap: no ThemeService (Chrome UI theming). The page
+// color scheme follows the system through blink's prefers-color-scheme.
+cef_color_variant_t CefRequestContextImpl::GetChromeColorSchemeMode() {
+  return CEF_COLOR_VARIANT_SYSTEM;
+}
+
+cef_color_t CefRequestContextImpl::GetChromeColorSchemeColor() {
+  return 0;
+}
+
+cef_color_variant_t CefRequestContextImpl::GetChromeColorSchemeVariant() {
+  return CEF_COLOR_VARIANT_SYSTEM;
+}
+#else
 cef_color_variant_t CefRequestContextImpl::GetChromeColorSchemeMode() {
   if (!VerifyBrowserContext()) {
     return CEF_COLOR_VARIANT_SYSTEM;
@@ -701,6 +763,7 @@ cef_color_variant_t CefRequestContextImpl::GetChromeColorSchemeVariant() {
   DCHECK(false);  // Not reached.
   return CEF_COLOR_VARIANT_SYSTEM;
 }
+#endif  // BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 
 void CefRequestContextImpl::OnRenderFrameCreated(
     const content::GlobalRenderFrameHostId& global_id,
@@ -919,8 +982,7 @@ void CefRequestContextImpl::SetWebsiteSettingInternal(
     return;
   }
 
-  auto* settings_map = HostContentSettingsMapFactory::GetForProfile(
-      browser_context->AsProfile());
+  auto* settings_map = GetSettingsMap(browser_context);
   if (!settings_map) {
     return;
   }
@@ -961,8 +1023,7 @@ void CefRequestContextImpl::SetContentSettingInternal(
     return;
   }
 
-  auto* settings_map = HostContentSettingsMapFactory::GetForProfile(
-      browser_context->AsProfile());
+  auto* settings_map = GetSettingsMap(browser_context);
   if (!settings_map) {
     return;
   }
@@ -998,6 +1059,7 @@ void CefRequestContextImpl::SetChromeColorSchemeInternal(
     return;
   }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   auto* theme_service =
       ThemeServiceFactory::GetForProfile(browser_context->AsProfile());
 
@@ -1062,6 +1124,7 @@ void CefRequestContextImpl::SetChromeColorSchemeInternal(
       theme_service->UseDeviceTheme(false);
     }
   }
+#endif
 }
 
 void CefRequestContextImpl::InitializeCookieManagerInternal(
@@ -1078,6 +1141,7 @@ void CefRequestContextImpl::InitializeCookieManagerInternal(
                         cookie_manager, callback));
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 void CefRequestContextImpl::InitializeMediaRouterInternal(
     CefRefPtr<CefMediaRouterImpl> media_router,
     CefRefPtr<CefCompletionCallback> callback) {
@@ -1091,6 +1155,7 @@ void CefRequestContextImpl::InitializeMediaRouterInternal(
                         },
                         media_router, callback));
 }
+#endif
 
 CefBrowserContext* CefRequestContextImpl::browser_context() const {
   return browser_context_;

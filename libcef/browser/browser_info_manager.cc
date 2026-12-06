@@ -18,7 +18,10 @@
 #include "cef/libcef/common/cef_switches.h"
 #include "cef/libcef/common/frame_util.h"
 #include "cef/libcef/common/values_impl.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/ui/webui/top_chrome/webui_contents_preload_state.h"
+#endif
 #include "content/public/browser/child_process_host.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
@@ -623,12 +626,15 @@ bool CefBrowserInfoManager::IsExcludedFrameHost(content::RenderFrameHost* rfh) {
   }
 
   auto* web_contents = content::WebContents::FromRenderFrameHost(rfh);
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: there is no Chrome UI (top-chrome WebUI).
   if (WebUIContentsPreloadState::FromWebContents(web_contents)) {
     // WebUIContentsPreloadManager creates non-tab contents for Chrome UI
     // (omnibox popups, side panels, etc). The marker is set before navigation,
     // including when the contents are created on demand rather than preloaded.
     return true;
   }
+#endif
 
   // Standalone Chrome UI windows (e.g. the profile picker) create their
   // contents without the preload marker. Use the main frame's controller

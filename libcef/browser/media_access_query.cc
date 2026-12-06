@@ -11,7 +11,12 @@
 #include "cef/libcef/browser/media_stream_registrar.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/cef_switches.h"
+#include "cef/libcef/features/features.h"
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "content/public/browser/media_capture_devices.h"
+#else
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
+#endif
 #include "third_party/blink/public/mojom/mediastream/media_stream.mojom.h"
 
 namespace media_access_query {
@@ -45,7 +50,13 @@ void GetRequestedDevice(const std::string& requested_device_id,
   CEF_REQUIRE_UIT();
   DCHECK(audio || video);
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: the device lists Chrome's dispatcher
+  // forwards, read from content directly.
+  auto* dispatcher = content::MediaCaptureDevices::GetInstance();
+#else
   auto* dispatcher = MediaCaptureDevicesDispatcher::GetInstance();
+#endif
 
   if (audio) {
     const blink::MediaStreamDevices& audio_devices =

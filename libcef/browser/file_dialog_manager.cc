@@ -14,7 +14,12 @@
 #include "cef/libcef/browser/browser_host_base.h"
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/thread_util.h"
+#include "cef/libcef/features/features.h"
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "content/shell/browser/shell_file_select_helper.h"
+#else
 #include "chrome/browser/file_select_helper.h"
+#endif
 #include "content/public/browser/file_select_listener.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
@@ -359,10 +364,21 @@ void CefFileDialogManager::RunFileChooser(
   // ui::SelectFileDialog::Create internally and that call will be intercepted
   // by CefSelectFileDialogFactory, resulting in call to RunSelectFile below.
   // See related comments on CefSelectFileDialogFactory.
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: content_shell's helper has no
+  // |run_from_cef| flag, so its dialog goes through CefSelectFileDialogFactory
+  // and RunSelectFile like a renderer-initiated one (the dialog handler can
+  // be asked a second time, with the extension lists).
+  content::ShellFileSelectHelper::RunFileChooser(
+      browser_->GetWebContents()->GetPrimaryMainFrame(),
+      base::MakeRefCounted<CefFileSelectListener>(std::move(callback)),
+      new_params);
+#else
   FileSelectHelper::RunFileChooser(
       browser_->GetWebContents()->GetPrimaryMainFrame(),
       base::MakeRefCounted<CefFileSelectListener>(std::move(callback)),
       new_params, /*run_from_cef=*/true);
+#endif
 }
 
 void CefFileDialogManager::RunSelectFile(

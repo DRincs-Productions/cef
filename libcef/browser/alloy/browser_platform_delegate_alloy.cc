@@ -9,15 +9,25 @@
 #include "base/logging.h"
 #include "cef/libcef/browser/alloy/alloy_browser_host_impl.h"
 #include "cef/libcef/common/net/url_util.h"
+#include "cef/libcef/features/features.h"
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "components/find_in_page/find_tab_helper.h"
+#include "components/zoom/zoom_controller.h"
+#else
 #include "chrome/browser/history/history_tab_helper.h"
 #include "chrome/browser/task_manager/web_contents_tags.h"
 #include "chrome/browser/ui/tab_helpers.h"
+#endif
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "components/performance_manager/embedder/performance_manager_registry.h"
+#endif
 #include "content/browser/renderer_host/render_widget_host_impl.h"
 #include "content/public/browser/render_view_host.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "extensions/browser/process_manager.h"
+#endif
 #include "third_party/blink/public/mojom/frame/find_in_page.mojom.h"
 
 namespace {
@@ -190,6 +200,8 @@ void CefBrowserPlatformDelegateAlloy::AttachHelpers(
   web_contents->SetUserData(&kAttachedHelpersUserDataKey,
                             std::make_unique<base::SupportsUserData::Data>());
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no PerformanceManager.
   if (IsWindowless()) {
     // Logic from ChromeContentBrowserClientCef::GetWebContentsViewDelegate
     // which is not called for windowless browsers. Needs to be done before
@@ -199,7 +211,15 @@ void CefBrowserPlatformDelegateAlloy::AttachHelpers(
       registry->MaybeCreatePageNodeForWebContents(web_contents);
     }
   }
+#endif
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: only the helpers libcef itself uses (zoom
+  // commands and find-in-page), from //components instead of Chrome's
+  // TabHelpers. JavaScript dialogs go through CefJSDialogHandler.
+  zoom::ZoomController::CreateForWebContents(web_contents);
+  find_in_page::FindTabHelper::CreateForWebContents(web_contents);
+#else
   // Adopt the WebContents now, so all observers are in place, as the network
   // requests for its initial navigation will start immediately
   TabHelpers::AttachTabHelpers(web_contents);
@@ -215,4 +235,5 @@ void CefBrowserPlatformDelegateAlloy::AttachHelpers(
     // HistoryTabHelper::DidFinishNavigation.
     history_tab_helper->SetForceEligibleTabForTesting(true);
   }
+#endif
 }

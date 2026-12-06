@@ -10,9 +10,12 @@
 #include "cef/include/cef_color_ids.h"
 #include "cef/libcef/browser/views/view_adapter.h"
 #include "cef/libcef/browser/views/widget.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#endif
 #include "ui/color/color_provider.h"
 #include "ui/color/color_provider_manager.h"
 #include "ui/display/display.h"
@@ -401,6 +404,8 @@ std::optional<SkColor> GetBackgroundColor(const views::View* view,
 bool ShouldUseDarkTheme(views::Widget* widget) {
   DCHECK(widget);
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no Chrome theme override (ThemeService).
   Profile* profile = nullptr;
   if (auto* cef_widget = CefWidget::GetForWidget(widget)) {
     profile = cef_widget->GetThemeProfile();
@@ -414,6 +419,7 @@ bool ShouldUseDarkTheme(views::Widget* widget) {
       return browser_color_scheme == ThemeService::BrowserColorScheme::kDark;
     }
   }
+#endif
 
   // Use the native theme value.
   return widget->GetNativeTheme()->preferred_color_scheme() ==

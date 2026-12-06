@@ -15,7 +15,10 @@
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/mojom/cef.mojom.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/common/webui_url_constants.h"
+#endif
 #include "content/public/browser/render_process_host.h"
 #include "content/public/common/url_constants.h"
 #include "extensions/common/constants.h"
@@ -294,15 +297,18 @@ void GetCrossOriginWhitelistEntries(
 
 bool HasCrossOriginWhitelistEntry(const url::Origin& source,
                                   const url::Origin& target) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // Components of chrome that are implemented as extensions or platform apps
   // are allowed to use chrome://resources/ and chrome://theme/ URLs.
   // See also RegisterNonNetworkSubresourceURLLoaderFactories.
+  // Roves content-only bootstrap: there are no extensions.
   if (source.scheme() == extensions::kExtensionScheme &&
       target.scheme() == content::kChromeUIScheme &&
       (target.host() == chrome::kChromeUIThemeHost ||
        target.host() == content::kChromeUIResourcesHost)) {
     return true;
   }
+#endif
 
   return CefOriginWhitelistManager::GetInstance()->HasCrossOriginWhitelistEntry(
       source, target);

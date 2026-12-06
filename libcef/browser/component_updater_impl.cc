@@ -10,7 +10,10 @@
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/api_version_util.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/browser_process.h"
+#endif
 #include "components/component_updater/component_updater_service.h"
 #include "components/update_client/crx_update_item.h"
 #include "components/update_client/update_client.h"
@@ -110,7 +113,13 @@ component_updater::ComponentUpdateService* GetComponentUpdateService() {
     return nullptr;
   }
   CEF_REQUIRE_UIT_RETURN(nullptr);
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no component updater; the API reports no
+  // components.
+  return nullptr;
+#else
   return g_browser_process->component_updater();
+#endif
 }
 
 }  // namespace

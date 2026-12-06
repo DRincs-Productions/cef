@@ -32,9 +32,14 @@
 #include "cef/libcef/common/net/url_util.h"
 #include "cef/libcef/common/request_impl.h"
 #include "cef/libcef/common/values_impl.h"
+#include "cef/libcef/features/features.h"
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "content/shell/browser/shell_file_select_helper.h"
+#else
 #include "chrome/browser/file_select_helper.h"
 #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
 #include "chrome/common/webui_url_constants.h"
+#endif
 #include "components/input/native_web_keyboard_event.h"
 #include "printing/buildflags/buildflags.h"
 #if BUILDFLAG(ENABLE_PRINTING)
@@ -64,8 +69,26 @@ namespace {
 static constexpr base::TimeDelta kRecentlyAudibleTimeout = base::Seconds(2);
 
 // List of WebUI hosts that have been tested to work in Alloy-style browsers.
+// Roves content-only bootstrap: only the content WebUIs exist (the chrome::
+// hosts are implemented in //chrome/browser), hence the shorter list.
 // Do not add new hosts to this list without also manually testing all related
 // functionality in CEF.
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+const char* kAllowedWebUIHosts[] = {
+    content::kChromeUIBlobInternalsHost,
+    content::kChromeUIGpuHost,
+    content::kChromeUIHistogramHost,
+    content::kChromeUIIndexedDBInternalsHost,
+    content::kChromeUIMediaInternalsHost,
+    content::kChromeUINetworkErrorHost,
+    content::kChromeUINetworkErrorsListingHost,
+    content::kChromeUIProcessInternalsHost,
+    content::kChromeUIResourcesHost,
+    content::kChromeUIServiceWorkerInternalsHost,
+    content::kChromeUITracingHost,
+    content::kChromeUIWebRTCInternalsHost,
+};
+#else
 const char* kAllowedWebUIHosts[] = {
     chrome::kChromeUIAccessibilityHost,
     content::kChromeUIBlobInternalsHost,
@@ -96,6 +119,7 @@ const char* kAllowedWebUIHosts[] = {
     chrome::kChromeUIVersionHost,
     content::kChromeUIWebRTCInternalsHost,
 };
+#endif
 
 bool IsAllowedWebUIHost(const std::string_view& host) {
   for (auto& allowed_host : kAllowedWebUIHosts) {
@@ -485,8 +509,13 @@ bool AlloyBrowserHostImpl::IsVisible() const {
 }
 
 bool AlloyBrowserHostImpl::IsPictureInPictureSupported() const {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: the PiP window manager is Chrome UI.
+  return false;
+#else
   // Not currently supported with OSR.
   return !IsWindowless();
+#endif
 }
 
 void AlloyBrowserHostImpl::WindowDestroyed() {
@@ -1098,8 +1127,15 @@ void AlloyBrowserHostImpl::RunFileChooser(
     scoped_refptr<content::FileSelectListener> listener,
     const blink::mojom::FileChooserParams& params) {
   // This will eventually call into CefFileDialogManager.
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: content_shell's helper (no Profile) instead
+  // of Chrome's FileSelectHelper.
+  content::ShellFileSelectHelper::RunFileChooser(render_frame_host,
+                                                 std::move(listener), params);
+#else
   FileSelectHelper::RunFileChooser(render_frame_host, std::move(listener),
                                    params);
+#endif
 }
 
 bool AlloyBrowserHostImpl::ShowContextMenu(
@@ -1146,13 +1182,19 @@ content::PictureInPictureResult AlloyBrowserHostImpl::EnterPictureInPicture(
     return content::PictureInPictureResult::kNotSupported;
   }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return content::PictureInPictureResult::kNotSupported;
+#else
   return PictureInPictureWindowManager::GetInstance()
       ->EnterVideoPictureInPicture(web_contents);
+#endif
 }
 
 void AlloyBrowserHostImpl::ExitPictureInPicture() {
   DCHECK(IsPictureInPictureSupported());
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   PictureInPictureWindowManager::GetInstance()->ExitPictureInPicture();
+#endif
 }
 
 bool AlloyBrowserHostImpl::IsBackForwardCacheSupported(
