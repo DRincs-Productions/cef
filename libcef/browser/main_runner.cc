@@ -12,16 +12,18 @@
 #include "base/run_loop.h"
 #include "base/synchronization/waitable_event.h"
 #include "cef/libcef/browser/browser_message_loop.h"
-#include "cef/libcef/browser/chrome/chrome_content_browser_client_cef.h"
 #include "cef/libcef/browser/crashpad_runner.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/app_manager.h"
 #include "cef/libcef/common/cef_switches.h"
-#include "chrome/browser/browser_process_impl.h"
-#include "chrome/browser/chrome_process_singleton.h"
 #include "chrome/chrome_elf/chrome_elf_main.h"
 #include "chrome/common/chrome_result_codes.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/browser/chrome/chrome_content_browser_client_cef.h"
+#include "chrome/browser/browser_process_impl.h"
+#include "chrome/browser/chrome_process_singleton.h"
 #include "chrome/common/profiler/main_thread_stack_sampling_profiler.h"
+#endif
 #include "components/crash/core/app/crash_switches.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
 #include "components/metrics/persistent_system_profile.h"
@@ -135,6 +137,7 @@ void CefMainRunner::RunMessageLoop() {
   DCHECK(quit_callback_.is_null());
   quit_callback_ = run_loop.QuitClosure();
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // May be nullptr if content::ContentMainRun exits early.
   if (g_browser_process) {
     // The ScopedKeepAlive instance triggers shutdown logic when released on the
@@ -150,6 +153,7 @@ void CefMainRunner::RunMessageLoop() {
     static_cast<BrowserProcessImpl*>(g_browser_process)
         ->SetQuitClosure(run_loop.QuitClosure());
   }
+#endif
 
   // Blocks until QuitMessageLoop() is called.
   run_loop.Run();
@@ -198,7 +202,7 @@ int CefMainRunner::RunAsHelperProcess(const CefMainArgs& args,
     return crashpad_runner::RunAsCrashpadHandler(command_line);
   }
 
-  auto main_delegate = std::make_unique<ChromeMainDelegateCef>(
+  auto main_delegate = std::make_unique<CefMainDelegate>(
       /*runner=*/nullptr, /*settings=*/nullptr, application);
   BeforeMainInitialize(args);
 
@@ -256,7 +260,7 @@ int CefMainRunner::ContentMainInitialize(const CefMainArgs& args,
   BeforeMainInitialize(args);
 
   main_delegate_ =
-      std::make_unique<ChromeMainDelegateCef>(this, settings_, application_);
+      std::make_unique<CefMainDelegate>(this, settings_, application_);
 
   // Initialize the content runner.
   main_runner_ = content::ContentMainRunner::Create();
@@ -359,11 +363,16 @@ bool CefMainRunner::HandleMainMessageLoopQuit() {
   // May be called multiple times. See comments in RunMainMessageLoopBefore.
   keep_alive_.reset();
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // No BrowserProcessImpl: quit the RunLoop directly.
+  return false;
+#else
   // If we're initialized it means that the BrowserProcessImpl was created and
   // registered as a KeepAliveStateObserver, in which case we wait for all
   // Chrome browser windows to exit. Otherwise, continue with direct execution
   // of the QuitClosure() in QuitMessageLoop.
   return initialized_;
+#endif
 }
 
 void CefMainRunner::PreBrowserMain() {
@@ -439,29 +448,36 @@ void CefMainRunner::StartShutdownOnUIThread(
 }
 
 void CefMainRunner::FinishShutdownOnUIThread() {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (multi_threaded_message_loop_) {
     // Don't wait for this to be called in ChromeMainDelegate::ProcessExiting.
     // It is safe to call multiple times.
     ChromeProcessSingleton::DeleteInstance();
   }
+#endif
 
   static_cast<content::ContentMainRunnerImpl*>(main_runner_.get())
       ->ShutdownOnUIThread();
 }
 
 void CefMainRunner::BeforeUIThreadInitialize() {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   static_cast<ChromeContentBrowserClient*>(
       CefAppManager::Get()->GetContentClient()->browser())
       ->SetSamplingProfiler(
           std::make_unique<MainThreadStackSamplingProfiler>());
+#endif
 }
 
 void CefMainRunner::BeforeUIThreadShutdown() {
   // |initialized_| will be false if shutting down after early exit.
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (initialized_) {
     static_cast<ChromeContentBrowserClientCef*>(
         CefAppManager::Get()->GetContentClient()->browser())
         ->CleanupOnUIThread();
   }
+#endif
+  // RovesMainDelegate also cleans up its content browser client here.
   main_delegate_->CleanupOnUIThread();
 }

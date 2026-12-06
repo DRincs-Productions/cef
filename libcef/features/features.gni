@@ -7,4 +7,10 @@ declare_args() {
 
   # Optionally configure the CEF API version. This impacts wrapper-side only.
   cef_api_version = ""
+
+  # Roves: start libcef on Chromium's //content layer instead of Chrome's
+  # browser bootstrap (no //chrome/browser). The CEF C API and ABI stay the
+  # same; APIs that need Chrome report "not supported". Work in progress,
+  # see ROVES_CHANGES.md in the Roves Chromium fork, change 11.
+  roves_content_bootstrap = false
 }

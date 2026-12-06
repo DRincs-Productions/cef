@@ -1026,8 +1026,96 @@ source_set("libcef_static") {
     "//v8",
   ]
 
-  if (!roves_compile_only) {
+  if (!roves_compile_only && !roves_content_bootstrap) {
     deps += [ "//chrome:packed_resources" ]
+  }
+
+  # Roves: content-layer bootstrap instead of Chrome's (see features.gni).
+  if (roves_content_bootstrap) {
+    sources -= [
+      "libcef/browser/chrome/browser_delegate.h",
+      "libcef/browser/chrome/browser_platform_delegate_chrome.cc",
+      "libcef/browser/chrome/browser_platform_delegate_chrome.h",
+      "libcef/browser/chrome/chrome_browser_context.cc",
+      "libcef/browser/chrome/chrome_browser_context.h",
+      "libcef/browser/chrome/chrome_browser_delegate.cc",
+      "libcef/browser/chrome/chrome_browser_delegate.h",
+      "libcef/browser/chrome/chrome_browser_host_impl.cc",
+      "libcef/browser/chrome/chrome_browser_host_impl.h",
+      "libcef/browser/chrome/chrome_browser_main_extra_parts_cef.cc",
+      "libcef/browser/chrome/chrome_browser_main_extra_parts_cef.h",
+      "libcef/browser/chrome/chrome_browser_web_contents_delegate.cc",
+      "libcef/browser/chrome/chrome_browser_web_contents_delegate.h",
+      "libcef/browser/chrome/chrome_content_browser_client_cef.cc",
+      "libcef/browser/chrome/chrome_content_browser_client_cef.h",
+      "libcef/browser/chrome/chrome_context_menu_handler.cc",
+      "libcef/browser/chrome/chrome_context_menu_handler.h",
+      "libcef/browser/chrome/chrome_startup_browser_creator.cc",
+      "libcef/browser/chrome/chrome_startup_browser_creator.h",
+      "libcef/browser/chrome/chrome_web_contents_view_delegate_cef.h",
+      "libcef/browser/chrome/extensions/chrome_extension_util.cc",
+      "libcef/browser/chrome/extensions/chrome_extension_util.h",
+      "libcef/browser/chrome/extensions/chrome_mime_handler_view_guest_delegate_cef.cc",
+      "libcef/browser/chrome/extensions/chrome_mime_handler_view_guest_delegate_cef.h",
+      "libcef/browser/chrome/views/browser_platform_delegate_chrome_child_window.cc",
+      "libcef/browser/chrome/views/browser_platform_delegate_chrome_child_window.h",
+      "libcef/browser/chrome/views/browser_platform_delegate_chrome_views.cc",
+      "libcef/browser/chrome/views/browser_platform_delegate_chrome_views.h",
+      "libcef/browser/chrome/views/chrome_browser_frame_view.cc",
+      "libcef/browser/chrome/views/chrome_browser_frame_view.h",
+      "libcef/browser/chrome/views/chrome_browser_view.cc",
+      "libcef/browser/chrome/views/chrome_browser_view.h",
+      "libcef/browser/chrome/views/chrome_browser_widget.cc",
+      "libcef/browser/chrome/views/chrome_browser_widget.h",
+      "libcef/browser/chrome/views/chrome_child_window.cc",
+      "libcef/browser/chrome/views/chrome_child_window.h",
+      "libcef/browser/chrome/views/chrome_views_util.cc",
+      "libcef/browser/chrome/views/chrome_views_util.h",
+      "libcef/browser/chrome/views/toolbar_view_impl.cc",
+      "libcef/browser/chrome/views/toolbar_view_impl.h",
+      "libcef/browser/chrome/views/toolbar_view_view.cc",
+      "libcef/browser/chrome/views/toolbar_view_view.h",
+      "libcef/common/chrome/chrome_content_client_cef.cc",
+      "libcef/common/chrome/chrome_content_client_cef.h",
+      "libcef/common/chrome/chrome_main_delegate_cef.cc",
+      "libcef/common/chrome/chrome_main_delegate_cef.h",
+      "libcef/renderer/chrome/chrome_content_renderer_client_cef.cc",
+      "libcef/renderer/chrome/chrome_content_renderer_client_cef.h",
+      "//chrome/app/chrome_main_delegate.cc",
+      "//chrome/app/chrome_main_delegate.h",
+    ]
+    sources += [
+      "libcef/browser/roves/roves_browser_context.cc",
+      "libcef/browser/roves/roves_browser_context.h",
+      "libcef/browser/roves/roves_browser_main_parts.cc",
+      "libcef/browser/roves/roves_browser_main_parts.h",
+      "libcef/browser/roves/roves_content_browser_client.cc",
+      "libcef/browser/roves/roves_content_browser_client.h",
+      "libcef/common/roves/roves_content_client.cc",
+      "libcef/common/roves/roves_content_client.h",
+      "libcef/common/roves/roves_main_delegate.cc",
+      "libcef/common/roves/roves_main_delegate.h",
+      "libcef/renderer/roves/roves_content_renderer_client.cc",
+      "libcef/renderer/roves/roves_content_renderer_client.h",
+    ]
+    deps -= [
+      "//chrome:dependencies",
+      "//chrome:resources",
+      "//chrome:strings",
+      "//extensions/browser",
+      "//extensions/common/api",
+      "//extensions/common:core_api_provider",
+      "//extensions/renderer",
+    ]
+    deps += [
+      # Network context, cookies, cache and proxy for each browser context.
+      "//headless:headless_browser",
+      "//components/embedder_support",
+      "//components/find_in_page",
+      "//components/javascript_dialogs",
+      "//components/web_modal",
+      "//components/zoom",
+    ]
   }
 
   if (enable_widevine) {
@@ -1049,18 +1137,22 @@ source_set("libcef_static") {
     ]
 
     deps += [
-      "//chrome/browser/win/isolated_browser:isolated_browser_support",
       "//chrome/install_static:secondary_module",
       "//chrome/chrome_elf",
     ]
+    if (!roves_content_bootstrap) {
+      deps += [ "//chrome/browser/win/isolated_browser:isolated_browser_support" ]
+    }
 
     if (is_component_build) {
       deps += [ "//content:sandbox_helper_win" ]
     }
 
-    data_deps = [
-      "//chrome/elevation_service",
-    ]
+    if (!roves_content_bootstrap) {
+      data_deps = [
+        "//chrome/elevation_service",
+      ]
+    }
   }
 
   # Roves: printing and the PDF viewer only when enabled.
@@ -1151,7 +1243,7 @@ source_set("libcef_static") {
       "//chrome/app/chrome_main_mac.h",
       "//chrome/app/chrome_main_mac.mm",
     ]
-  } else {
+  } else if (!roves_content_bootstrap) {
     sources += [
       "libcef/browser/chrome/chrome_web_contents_view_delegate_cef.cc",
     ]
