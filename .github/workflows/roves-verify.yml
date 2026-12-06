@@ -23,13 +23,13 @@ concurrency:
 
 jobs:
   verify:
-    name: ${{ github.ref_name == 'roves/bootstrap-reference' && format('Headless shard {0}/8', matrix.shard) || format('verify shard {0}/16', matrix.shard) }}
+    name: ${{ github.ref_name == 'roves/bootstrap-reference' && format('Headless shard {0}/16', matrix.shard) || format('verify shard {0}/16', matrix.shard) }}
     runs-on: windows-2025
     timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(github.ref_name == 'roves/bootstrap-reference' && '[1,2,3,4,5,6,7,8]' || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]') }}
+        shard: ${{ fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]') }}
     steps:
       - uses: actions/checkout@v4.2.2
 
@@ -55,7 +55,7 @@ jobs:
       - name: Compile a Headless shard
         if: github.ref_name == 'roves/bootstrap-reference'
         shell: pwsh
-        run: python roves/build.py --bootstrap-reference headless-objects --headless-shard ${{ matrix.shard }}/8
+        run: python roves/build.py --bootstrap-reference headless-objects --headless-shard ${{ matrix.shard }}/16
       - uses: actions/upload-artifact@v4
         if: github.ref_name == 'roves/bootstrap-reference'
         with:
@@ -68,6 +68,17 @@ jobs:
         if: github.ref_name != 'roves/bootstrap-reference'
         shell: pwsh
         run: python roves/build.py --shard ${{ matrix.shard }}/16
+
+      # Ninja's per-step timings, to split future shards by measured cost
+      # rather than by object count. Uploaded even on failure or timeout.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ninja-log-${{ matrix.shard }}
+          path: ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/.ninja_log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Report disk use
         if: always()
