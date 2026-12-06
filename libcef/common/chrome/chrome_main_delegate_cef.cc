@@ -97,7 +97,6 @@ std::optional<int> ChromeMainDelegateCef::BasicStartupComplete() {
              autofill::features::kAutofillActorMode),
          main_delegate_util::NameIfEnabledByDefault(
              lens::features::kLensOverlay)});
-    }
   }
 
   main_delegate_util::CallOnBeforeCommandLineProcessing(
