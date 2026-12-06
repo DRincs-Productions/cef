@@ -834,6 +834,8 @@ source_set("libcef_static") {
     "libcef/common/chrome/chrome_main_delegate_cef.h",
     "libcef/common/command_line_impl.cc",
     "libcef/common/command_line_impl.h",
+    "libcef/common/main_delegate_util.cc",
+    "libcef/common/main_delegate_util.h",
     "libcef/common/crash_reporter_client.cc",
     "libcef/common/crash_reporter_client.h",
     "libcef/common/crash_reporting.cc",
