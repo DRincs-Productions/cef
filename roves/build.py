@@ -408,6 +408,9 @@ def package_bootstrap_reference(src, out_dir, destination, env):
   files = {os.path.normpath(line) for line in output.splitlines() if line}
   if 'headless_shell.exe' not in files:
     raise RuntimeError('GN runtime dependencies omit headless_shell.exe')
+  # --dump-dom/--screenshot load their page from this pak, which upstream
+  # declares as data only for headless_browsertests, not for headless_shell.
+  files.add('headless_command_resources.pak')
   os.makedirs(destination)
   for relative in sorted(files):
     if relative.lower().endswith('.pdb'):
