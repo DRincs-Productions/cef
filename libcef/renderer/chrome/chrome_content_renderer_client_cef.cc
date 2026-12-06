@@ -9,10 +9,14 @@
 #include "cef/libcef/renderer/render_frame_observer.h"
 #include "cef/libcef/renderer/render_manager.h"
 #include "cef/libcef/renderer/thread_util.h"
-#include "chrome/renderer/printing/chrome_print_render_frame_helper_delegate.h"
 #include "content/public/renderer/render_frame.h"
 #include "content/public/renderer/render_thread.h"
+#include "printing/buildflags/buildflags.h"
 #include "third_party/blink/public/web/web_view.h"
+
+#if BUILDFLAG(ENABLE_PRINTING)
+#include "chrome/renderer/printing/chrome_print_render_frame_helper_delegate.h"
+#endif
 
 ChromeContentRendererClientCef::ChromeContentRendererClientCef()
     : render_manager_(new CefRenderManager) {}
@@ -55,12 +59,14 @@ void ChromeContentRendererClientCef::RenderFrameCreated(
     OnBrowserCreated(render_frame->GetWebView(), *config);
   }
 
+#if BUILDFLAG(ENABLE_PRINTING)
   if (config.has_value()) {
     // This value will be used when the ChromeContentRendererClient
     // creates the new ChromePrintRenderFrameHelperDelegate below.
     ChromePrintRenderFrameHelperDelegate::SetNextPrintPreviewEnabled(
         (*config).print_preview_enabled);
   }
+#endif
 
   ChromeContentRendererClient::RenderFrameCreated(render_frame);
 }
