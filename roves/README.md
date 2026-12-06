@@ -126,7 +126,8 @@ a reference. This check covers the generated build graph. Compile, link,
 packaging and player tests are separate gates.
 
 The branch `roves/bootstrap-reference` runs the Windows standalone Chromium
-Headless reference on a GitHub-hosted runner. It checks the graph, builds and
-links `headless_shell.exe`, and verifies loopback JavaScript, local storage
-across launches and PNG output. It does not publish artifacts or exercise
-the Roves player or the CEF ABI.
+Headless reference on GitHub-hosted runners. The build job checks the graph,
+links `headless_shell.exe` and uploads its GN-declared runtime files. A separate
+job downloads that artifact and verifies loopback JavaScript, local storage
+across launches and PNG output. The reference does not exercise the Roves
+player or the CEF ABI.

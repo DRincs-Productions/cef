@@ -80,10 +80,17 @@ jobs:
           "ROVES_CEF_WORK_DIR=$dir" >> $env:GITHUB_ENV
           "::notice::work dir $dir ($([math]::Round($best.Free/1GB)) GB free)"
 
-      - name: Build and smoke-test the standalone bootstrap reference
+      - name: Build and stage the standalone bootstrap reference
         if: matrix.shard == 0
         shell: pwsh
-        run: python roves/build.py --bootstrap-reference
+        run: python roves/build.py --bootstrap-reference headless-reference
+      - uses: actions/upload-artifact@v4
+        if: matrix.shard == 0
+        with:
+          name: headless-reference
+          path: headless-reference/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Compile
         if: matrix.shard != 0
@@ -96,3 +103,18 @@ jobs:
         run: |
           Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Used -ne $null } |
             ForEach-Object { "::notice::after: drive $($_.Name): free $([math]::Round($_.Free/1GB)) GB" }
+
+  test-bootstrap-reference:
+    if: github.ref_name == 'roves/bootstrap-reference'
+    needs: verify
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: headless-reference
+          path: headless-reference
+      - name: Test JavaScript, persistent storage, and frame capture
+        shell: pwsh
+        run: python roves/build.py --smoke-bootstrap-reference headless-reference/headless_shell.exe

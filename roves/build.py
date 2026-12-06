@@ -389,16 +389,37 @@ localStorage.setItem('roves-smoke', 'storage-restored');
       worker.join()
 
 
-def run_bootstrap_reference(work_dir, force_clean):
-  """Build and exercise Chromium's standalone Windows embedder."""
+def package_bootstrap_reference(src, out_dir, destination, env):
+  """Stage the executable and its GN-declared runtime dependencies."""
+  gn = os.path.join(src, 'buildtools', 'win', 'gn.exe')
+  output = subprocess.check_output(
+      [gn, 'desc', out_dir, '//headless:headless_shell', 'runtime_deps'],
+      cwd=src, env=env, text=True)
+  files = {os.path.normpath(line) for line in output.splitlines() if line}
+  if 'headless_shell.exe' not in files:
+    raise RuntimeError('GN runtime dependencies omit headless_shell.exe')
+  os.makedirs(destination)
+  for relative in sorted(files):
+    if relative.lower().endswith('.pdb'):
+      continue
+    source = os.path.abspath(os.path.join(out_dir, relative))
+    if os.path.commonpath([source, out_dir]) != out_dir:
+      raise RuntimeError('Runtime dependency outside build output: ' + relative)
+    target = os.path.join(destination, relative)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copy2(source, target)
+
+
+def run_bootstrap_reference(work_dir, destination, force_clean):
+  """Build and stage Chromium's standalone Windows embedder."""
   start = time.monotonic()
   src, env = prepare_verify(work_dir, force_clean)
   out_dir = os.path.join(src, 'out', 'Release_GN_x64')
   check_browser_graph(out_dir, '//headless:headless_shell', src=src, env=env)
   ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
   run_ninja_reporting([ninja, '-C', out_dir, 'headless_shell'], src, env)
-  smoke_headless(os.path.join(out_dir, 'headless_shell.exe'))
-  log('Headless reference built and passed the smoke test in %.1f minutes' %
+  package_bootstrap_reference(src, out_dir, destination, env)
+  log('Headless reference built and staged in %.1f minutes' %
       ((time.monotonic() - start) / 60))
 
 
@@ -451,14 +472,20 @@ def main():
                       '//chrome/browser without building.')
   parser.add_argument('--graph-target', default='//cef:libcef',
                       help='GN label to audit (default: //cef:libcef).')
-  parser.add_argument('--bootstrap-reference', action='store_true',
-                      help='Build and smoke-test standalone Chromium Headless.')
+  parser.add_argument('--bootstrap-reference', metavar='DESTINATION',
+                      help='Build and stage standalone Chromium Headless.')
+  parser.add_argument('--smoke-bootstrap-reference', metavar='EXE',
+                      help='Smoke-test an already built Headless executable.')
   args = parser.parse_args()
 
   if sys.platform != 'win32':
     sys.exit('This script builds the Windows distribution only.')
   if args.check_browser_graph:
     check_browser_graph(args.check_browser_graph, args.graph_target)
+    return
+  if args.smoke_bootstrap_reference:
+    smoke_headless(os.path.abspath(args.smoke_bootstrap_reference))
+    log('Headless reference passed the smoke test')
     return
   check_windows_sdk()
   work_dir = os.path.abspath(args.work_dir)
@@ -468,7 +495,9 @@ def main():
                                            tag, work_dir))
 
   if args.bootstrap_reference:
-    run_bootstrap_reference(work_dir, args.force_clean)
+    run_bootstrap_reference(work_dir,
+                            os.path.abspath(args.bootstrap_reference),
+                            args.force_clean)
     return
 
   if args.shard:
