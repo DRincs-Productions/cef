@@ -9,13 +9,18 @@
 
 #include "cef/libcef/browser/browser_event_util.h"
 #include "cef/libcef/browser/browser_host_base.h"
-#include "cef/libcef/browser/chrome/views/chrome_browser_view.h"
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/request_context_impl.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/browser/views/widget.h"
 #include "cef/libcef/browser/views/window_impl.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+// Roves content-only bootstrap: Alloy style only, so no ChromeBrowserView and
+// no Profile theme association.
+#include "cef/libcef/browser/chrome/views/chrome_browser_view.h"
 #include "chrome/browser/profiles/profile.h"
+#endif
 #include "components/input/native_web_keyboard_event.h"
 #include "ui/content_accelerators/accelerator_util.h"
 
@@ -248,9 +253,11 @@ CefRefPtr<CefBrowser> CefBrowserViewImpl::GetBrowser() {
 
 CefRefPtr<CefView> CefBrowserViewImpl::GetChromeToolbar() {
   CEF_REQUIRE_VALID_RETURN(nullptr);
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (!is_alloy_style_) {
     return chrome_browser_view()->cef_toolbar();
   }
+#endif
 
   return nullptr;
 }
@@ -338,11 +345,13 @@ void CefBrowserViewImpl::AddedToWidget() {
   }
 
   cef_widget_ = cef_widget;
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   profile_ = Profile::FromBrowserContext(browser_->GetBrowserContext());
   DCHECK(profile_);
 
   // May call Widget::ThemeChanged().
   cef_widget_->AddAssociatedProfile(profile_);
+#endif
 }
 
 void CefBrowserViewImpl::RemovedFromWidget() {
@@ -414,19 +423,23 @@ void CefBrowserViewImpl::SetDefaults(const CefBrowserSettings& settings) {
 }
 
 views::View* CefBrowserViewImpl::CreateRootView() {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (!is_alloy_style_) {
     return new ChromeBrowserView(this);
   }
+#endif
 
   return new CefBrowserViewView(delegate(), this);
 }
 
 void CefBrowserViewImpl::InitializeRootView() {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (!is_alloy_style_) {
     chrome_browser_view()->Initialize();
-  } else {
-    static_cast<CefBrowserViewView*>(root_view())->Initialize();
+    return;
   }
+#endif
+  static_cast<CefBrowserViewView*>(root_view())->Initialize();
 }
 
 views::WebView* CefBrowserViewImpl::web_view() const {
@@ -434,17 +447,21 @@ views::WebView* CefBrowserViewImpl::web_view() const {
     return nullptr;
   }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (!is_alloy_style_) {
     return chrome_browser_view()->contents_web_view();
   }
+#endif
 
   return static_cast<CefBrowserViewView*>(root_view());
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 ChromeBrowserView* CefBrowserViewImpl::chrome_browser_view() const {
   CHECK(!is_alloy_style_);
   return static_cast<ChromeBrowserView*>(root_view());
 }
+#endif
 
 CefWindowImpl* CefBrowserViewImpl::cef_window_impl() const {
   // Same implementation as GetWindow().
@@ -499,8 +516,10 @@ void CefBrowserViewImpl::DisassociateFromWidget() {
     return;
   }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // May call Widget::ThemeChanged().
   cef_widget_->RemoveAssociatedProfile(profile_);
+#endif
   cef_widget_ = nullptr;
   profile_ = nullptr;
 }

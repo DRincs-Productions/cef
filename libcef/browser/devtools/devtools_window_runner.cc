@@ -4,15 +4,24 @@
 
 #include "cef/libcef/browser/devtools/devtools_window_runner.h"
 
-#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
 #include "cef/libcef/browser/request_context_impl.h"
 #include "cef/libcef/browser/thread_util.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
 #include "chrome/browser/devtools/devtools_window.h"
+#endif
 
 void CefDevToolsWindowRunner::ShowDevTools(
     CefBrowserHostBase* opener,
     std::unique_ptr<CefShowDevToolsParams> params) {
   CEF_REQUIRE_UIT();
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: the DevTools window is a Chrome browser
+  // window. The DevTools protocol (remote debugging, ExecuteDevToolsMethod)
+  // stays available.
+  LOG(WARNING) << "The DevTools window is not available in this build";
+#else
   auto* web_contents = opener->GetWebContents();
   if (!web_contents) {
     return;
@@ -45,14 +54,17 @@ void CefDevToolsWindowRunner::ShowDevTools(
 
   // The DevTools browser host should now exist.
   DCHECK(browser_host_);
+#endif
 }
 
 void CefDevToolsWindowRunner::CloseDevTools() {
   CEF_REQUIRE_UIT();
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (browser_host_) {
     browser_host_->TryCloseBrowser();
     browser_host_ = nullptr;
   }
+#endif
 }
 
 bool CefDevToolsWindowRunner::HasDevTools() {

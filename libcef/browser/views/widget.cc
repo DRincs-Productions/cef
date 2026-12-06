@@ -4,14 +4,21 @@
 
 #include "cef/libcef/browser/views/widget.h"
 
-#include "cef/libcef/browser/chrome/views/chrome_browser_widget.h"
 #include "cef/libcef/browser/views/view_util.h"
 #include "cef/libcef/browser/views/widget_impl.h"
 #include "cef/libcef/browser/views/window_impl.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/browser/chrome/views/chrome_browser_widget.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
+#endif
 
+// Roves content-only bootstrap: no Chrome style windows and no ThemeService,
+// so every widget is a CefWidgetImpl with the default color provider key.
+
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 namespace {
 
 ui::ColorProviderKey::SchemeVariant GetSchemeVariant(
@@ -28,12 +35,15 @@ ui::ColorProviderKey::SchemeVariant GetSchemeVariant(
 }
 
 }  // namespace
+#endif  // !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 
 // static
 CefWidget* CefWidget::Create(CefWindowView* window_view) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (window_view->IsChromeStyle()) {
     return new ChromeBrowserWidget(window_view);
   }
+#endif
   return new CefWidgetImpl(window_view);
 }
 
@@ -45,9 +55,11 @@ CefWidget* CefWidget::GetForWidget(views::Widget* widget) {
       if (auto widget_view = view_util::GetHostView(widget)) {
         widget = widget_view->GetWidget();
       }
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
       if (window_view->IsChromeStyle()) {
         return static_cast<ChromeBrowserWidget*>(widget);
       }
+#endif
       return static_cast<CefWidgetImpl*>(widget);
     }
   }
@@ -58,6 +70,9 @@ CefWidget* CefWidget::GetForWidget(views::Widget* widget) {
 ui::ColorProviderKey CefWidget::GetColorProviderKey(
     const ui::ColorProviderKey& widget_key,
     Profile* profile) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return widget_key;
+#else
   // Based on BrowserWidget::GetColorProviderKey.
   auto key = widget_key;
 
@@ -109,4 +124,5 @@ ui::ColorProviderKey CefWidget::GetColorProviderKey(
   key.frame_type = ui::ColorProviderKey::FrameType::kNative;
 
   return key;
+#endif
 }

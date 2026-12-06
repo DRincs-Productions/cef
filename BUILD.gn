@@ -1079,8 +1079,32 @@ source_set("libcef_static") {
       "libcef/renderer/chrome/chrome_content_renderer_client_cef.h",
       "//chrome/app/chrome_main_delegate.cc",
       "//chrome/app/chrome_main_delegate.h",
+
+      # Hooks Chrome's PermissionRequestManager prompt, which this bootstrap
+      # does not have.
+      "libcef/browser/permission_prompt.cc",
+      "libcef/browser/permission_prompt.h",
+
+      # Chrome's task manager (//chrome/browser/task_manager); stub below.
+      "libcef/browser/task_manager_impl.cc",
+      "libcef/browser/task_manager_impl.h",
+
+      # Media Router (Cast/DIAL) is //chrome/browser; replaced by a stub.
+      "libcef/browser/media_router/media_route_impl.cc",
+      "libcef/browser/media_router/media_route_impl.h",
+      "libcef/browser/media_router/media_router_impl.cc",
+      "libcef/browser/media_router/media_router_impl.h",
+      "libcef/browser/media_router/media_router_manager.cc",
+      "libcef/browser/media_router/media_router_manager.h",
+      "libcef/browser/media_router/media_sink_impl.cc",
+      "libcef/browser/media_router/media_sink_impl.h",
+      "libcef/browser/media_router/media_source_impl.cc",
+      "libcef/browser/media_router/media_source_impl.h",
     ]
     sources += [
+      "libcef/browser/roves/roves_media_router.cc",
+      "libcef/browser/roves/roves_media_router.h",
+      "libcef/browser/roves/roves_task_manager.cc",
       "libcef/browser/roves/roves_browser_context.cc",
       "libcef/browser/roves/roves_browser_context.h",
       "libcef/browser/roves/roves_browser_main_parts.cc",
@@ -1093,11 +1117,20 @@ source_set("libcef_static") {
       "libcef/common/roves/roves_main_delegate.h",
       "libcef/renderer/roves/roves_content_renderer_client.cc",
       "libcef/renderer/roves/roves_content_renderer_client.h",
+
+      # File chooser without a Profile (only content, net and ui deps); the
+      # rest of //content/shell:content_shell_lib is not linked.
+      "//content/shell/browser/shell_file_select_helper.cc",
+      "//content/shell/browser/shell_file_select_helper.h",
+
+      # Overlay widgets copy the window theme; ui/views only.
+      "//chrome/browser/ui/views/theme_copying_widget.cc",
+      "//chrome/browser/ui/views/theme_copying_widget.h",
     ]
+    # //chrome:resources and //chrome:strings stay: grit only, no C++ (menu
+    # labels, locale and resource paks).
     deps -= [
       "//chrome:dependencies",
-      "//chrome:resources",
-      "//chrome:strings",
       "//extensions/browser",
       "//extensions/common/api",
       "//extensions/common:core_api_provider",
@@ -1111,6 +1144,37 @@ source_set("libcef_static") {
       "//components/javascript_dialogs",
       "//components/web_modal",
       "//components/zoom",
+
+      # chrome_paths, pref names, switches, result codes and chrome_version.h:
+      # constants only, no //chrome/browser.
+      "//chrome/common:constants",
+      "//chrome/common:version_header",
+
+      # chrome-extension:// scheme constant (scheme registration, WebUI checks).
+      "//extensions/common:common_constants",
+
+      # //components that libcef itself uses and the Chrome bootstrap linked
+      # through //chrome:dependencies: tab-modal dialogs (Views), audio
+      # capture (CefAudioHandler), favicon URLs, spellcheck constants and the
+      # origin trial policy.
+      "//components/color",
+      "//components/constrained_window",
+      "//components/embedder_support:user_agent",
+      "//components/embedder_support/origin_trials",
+      "//components/favicon/core",
+      "//components/mirroring/service:mirroring_service",
+      "//components/spellcheck/common",
+
+      # Views toolkit (CefWindow, OSR screen): WMState, desktop screen and the
+      # test ViewsDelegate the former Alloy bootstrap used.
+      "//ui/views:test_support",
+      "//ui/wm",
+
+      # Cookie encryption (RovesBrowserMainParts).
+      "//components/os_crypt/async/browser",
+
+      # Crash dump of a hung renderer (hang_monitor.cc): base and crash only.
+      "//chrome/browser/hang_monitor",
     ]
   }
 

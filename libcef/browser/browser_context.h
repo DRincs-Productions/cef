@@ -17,7 +17,10 @@
 #include "cef/include/cef_request_context_handler.h"
 #include "cef/libcef/browser/iothread_state.h"
 #include "cef/libcef/browser/request_context_handler_map.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/common/plugin.mojom.h"
+#endif
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "url/origin.h"
@@ -83,6 +86,8 @@ struct GlobalRenderFrameHostId;
 
 class CefMediaRouterManager;
 class CefRequestContextImpl;
+class HostContentSettingsMap;
+class PrefService;
 class Profile;
 
 // Main entry point for configuring behavior on a per-RequestContext basis. The
@@ -107,14 +112,26 @@ class CefBrowserContext {
   // Returns the underlying CefBrowserContext, if any.
   static CefBrowserContext* FromBrowserContext(
       const content::BrowserContext* context);
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   static CefBrowserContext* FromProfile(const Profile* profile);
+#endif
 
   // Returns all existing CefBrowserContext.
   static std::vector<CefBrowserContext*> GetAll();
 
   // Returns the content and chrome layer representations of the context.
   virtual content::BrowserContext* AsBrowserContext() = 0;
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: there is no Profile. Preferences and content
+  // settings are null until the context owns a PrefService and a
+  // HostContentSettingsMap (TODO.md); callers must handle null.
+  virtual PrefService* GetPrefs() { return nullptr; }
+  virtual HostContentSettingsMap* GetHostContentSettingsMap() {
+    return nullptr;
+  }
+#else
   virtual Profile* AsProfile() = 0;
+#endif
 
   // Returns true if the context is fully initialized.
   virtual bool IsInitialized() const = 0;
@@ -162,7 +179,11 @@ class CefBrowserContext {
 
   network::mojom::NetworkContext* GetNetworkContext();
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no Media Router (Cast/DIAL lives in
+  // //chrome/browser); CefMediaRouter is a stub there.
   CefMediaRouterManager* GetMediaRouterManager();
+#endif
 
   // Returns any CefRequestContext associated with this object, or nullptr if
   // none exist. If |prefer_no_handler| is true this method will try to return a
@@ -217,7 +238,9 @@ class CefBrowserContext {
 
   scoped_refptr<CefIOThreadState> iothread_state_;
   CookieableSchemes cookieable_schemes_;
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   std::unique_ptr<CefMediaRouterManager> media_router_manager_;
+#endif
 
   // CefRequestContextImpl objects referencing this object.
   std::set<raw_ptr<CefRequestContextImpl>> request_context_set_;

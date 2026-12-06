@@ -34,7 +34,10 @@
 #include "content/public/common/content_switches.h"
 #include "content/public/renderer/render_frame.h"
 #include "content/public/renderer/render_thread.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "extensions/common/switches.h"
+#endif
 #include "mojo/public/cpp/bindings/binder_map.h"
 #include "services/network/public/mojom/cors_origin_pattern.mojom.h"
 #include "third_party/blink/public/platform/web_string.h"
@@ -183,8 +186,13 @@ CefRenderManager::GetBrowserManager() {
 
 // static
 bool CefRenderManager::IsExtensionProcess() {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no extension processes.
+  return false;
+#else
   return base::CommandLine::ForCurrentProcess()->HasSwitch(
       extensions::switches::kExtensionProcess);
+#endif
 }
 
 void CefRenderManager::BindReceiver(

@@ -21,10 +21,12 @@
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/frame_util.h"
 #include "cef/libcef/common/net/url_util.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/platform_util.h"
 #include "chrome/browser/spellchecker/spellcheck_factory.h"
 #include "chrome/browser/spellchecker/spellcheck_service.h"
-#include "chrome/browser/ui/browser_commands.h"
+#endif
 #include "components/favicon/core/favicon_url.h"
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/find_in_page/find_types.h"
@@ -39,15 +41,38 @@
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/render_view_host.h"
 #include "content/public/browser/render_widget_host.h"
+#include "content/public/browser/visibility.h"
+#include "content/public/browser/web_contents.h"
 #include "ui/base/resource/resource_scale_factor.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/shell_dialogs/select_file_policy.h"
 
-#if BUILDFLAG(IS_MAC)
+#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "components/spellcheck/browser/spellcheck_platform.h"
 #endif
 
 namespace {
+
+// Same checks as chrome::CanZoomIn/CanZoomOut/CanResetZoom
+// (chrome/browser/ui/browser_commands.cc), which need only //components/zoom.
+bool CanZoomIn(content::WebContents* contents) {
+  return contents && !contents->IsCrashed() &&
+         zoom::ZoomController::FromWebContents(contents)->GetZoomPercent() !=
+             contents->GetMaximumZoomPercent();
+}
+
+bool CanZoomOut(content::WebContents* contents) {
+  return contents && !contents->IsCrashed() &&
+         zoom::ZoomController::FromWebContents(contents)->GetZoomPercent() !=
+             contents->GetMinimumZoomPercent();
+}
+
+bool CanResetZoom(content::WebContents* contents) {
+  zoom::ZoomController* zoom_controller =
+      zoom::ZoomController::FromWebContents(contents);
+  return !zoom_controller->IsAtDefaultZoom() ||
+         !zoom_controller->PageScaleFactorIsOne();
+}
 
 // Associates a CefBrowserHostBase instance with a WebContents. This object will
 // be deleted automatically when the WebContents is destroyed.
@@ -365,11 +390,11 @@ bool CefBrowserHostBase::CanZoom(cef_zoom_command_t command) {
   if (auto web_contents = GetWebContents()) {
     switch (command) {
       case CEF_ZOOM_COMMAND_OUT:
-        return chrome::CanZoomOut(web_contents);
+        return CanZoomOut(web_contents);
       case CEF_ZOOM_COMMAND_RESET:
-        return chrome::CanResetZoom(web_contents);
+        return CanResetZoom(web_contents);
       case CEF_ZOOM_COMMAND_IN:
-        return chrome::CanZoomIn(web_contents);
+        return CanZoomIn(web_contents);
     }
   }
 
@@ -1029,6 +1054,10 @@ void CefBrowserHostBase::AddWordToDictionary(const CefString& word) {
     return;
   }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no SpellcheckService (//chrome/browser).
+  LOG(WARNING) << "Spell checking is not available in this build";
+#else
   SpellcheckService* spellcheck = nullptr;
   content::BrowserContext* browser_context = web_contents->GetBrowserContext();
   if (browser_context) {
@@ -1042,6 +1071,7 @@ void CefBrowserHostBase::AddWordToDictionary(const CefString& word) {
     spellcheck_platform::AddWord(spellcheck->platform_spell_checker(), word);
   }
 #endif
+#endif  // BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 }
 
 void CefBrowserHostBase::SendKeyEvent(const CefKeyEvent& event) {
@@ -1637,7 +1667,11 @@ bool CefBrowserHostBase::IsVisible() const {
   if (!IsWindowless()) {
     auto web_contents = GetWebContents();
     if (web_contents) {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+      return web_contents->GetVisibility() == content::Visibility::VISIBLE;
+#else
       return platform_util::IsVisible(web_contents->GetNativeView());
+#endif
     }
   }
   return false;

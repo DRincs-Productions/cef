@@ -9,12 +9,14 @@
 
 #include "base/files/file_util.h"
 #include "base/path_service.h"
+#include "cef/libcef/browser/download_manager_delegate.h"
 #include "cef/libcef/browser/roves/roves_browser_main_parts.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "components/keyed_service/content/browser_context_dependency_manager.h"
 #include "components/keyed_service/core/simple_dependency_manager.h"
 #include "components/keyed_service/core/simple_factory_key.h"
 #include "components/keyed_service/core/simple_key_map.h"
+#include "content/public/browser/download_manager.h"
 #include "content/public/browser/render_process_host.h"
 #include "headless/lib/browser/headless_browser_context_options.h"
 #include "headless/lib/browser/headless_client_hints_controller_delegate.h"
@@ -86,6 +88,13 @@ void RovesBrowserContext::Shutdown() {
 
   NotifyWillBeDestroyed();
 
+  // The DownloadManager outlives this object (content::BrowserContext owns
+  // it) and calls its delegate on shutdown: detach the delegate first.
+  if (download_manager_delegate_) {
+    GetDownloadManager()->SetDelegate(nullptr);
+    download_manager_delegate_.reset();
+  }
+
   // Remove any BrowserContextKeyedServiceFactory associations. The
   // SimpleDependencyManager goes after the BrowserContextDependencyManager
   // (see CEF's former AlloyBrowserContext::Shutdown).
@@ -127,8 +136,14 @@ bool RovesBrowserContext::IsOffTheRecord() {
 
 content::DownloadManagerDelegate*
 RovesBrowserContext::GetDownloadManagerDelegate() {
-  // TODO(roves): CefDownloadManagerDelegateImpl without Chrome's delegate.
-  return nullptr;
+  // Same CEF delegate the Chrome bootstrap creates inside
+  // ChromeDownloadManagerDelegate, used here on its own. GetDownloadManager()
+  // may call back into this method; it sets the manager before that.
+  if (!download_manager_delegate_) {
+    download_manager_delegate_ =
+        cef::DownloadManagerDelegate::Create(GetDownloadManager());
+  }
+  return download_manager_delegate_.get();
 }
 
 content::BrowserPluginGuestManager* RovesBrowserContext::GetGuestManager() {

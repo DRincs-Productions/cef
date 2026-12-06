@@ -6,9 +6,11 @@
 
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/browser/views/window_view.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/themes/custom_theme_supplier.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
+#endif
 
 #if BUILDFLAG(IS_LINUX)
 #include "ui/linux/linux_ui.h"
@@ -48,9 +50,11 @@ void CefWidgetImpl::AddAssociatedProfile(Profile* profile) {
 
   associated_profiles_.insert(std::make_pair(profile, 1));
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (auto* theme_service = ThemeServiceFactory::GetForProfile(profile)) {
     theme_service->AddObserver(this);
   }
+#endif
 
   auto* new_profile = GetThemeProfile();
   if (new_profile != current_profile) {
@@ -76,9 +80,11 @@ void CefWidgetImpl::RemoveAssociatedProfile(Profile* profile) {
 
   associated_profiles_.erase(it);
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (auto* theme_service = ThemeServiceFactory::GetForProfile(profile)) {
     theme_service->RemoveObserver(this);
   }
+#endif
 
   auto* new_profile = GetThemeProfile();
   if (new_profile != current_profile) {
@@ -96,6 +102,10 @@ Profile* CefWidgetImpl::GetThemeProfile() const {
 }
 
 const ui::ThemeProvider* CefWidgetImpl::GetThemeProvider() const {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no Chrome themes (ThemeService).
+  return Widget::GetThemeProvider();
+#else
   auto* profile = GetThemeProfile();
   if (!profile) {
     return Widget::GetThemeProvider();
@@ -103,10 +113,14 @@ const ui::ThemeProvider* CefWidgetImpl::GetThemeProvider() const {
 
   // Based on BrowserWidget::GetThemeProvider.
   return &ThemeService::GetThemeProviderForProfile(profile);
+#endif
 }
 
 ui::ColorProviderKey::ThemeInitializerSupplier* CefWidgetImpl::GetCustomTheme()
     const {
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return Widget::GetCustomTheme();
+#else
   auto* profile = GetThemeProfile();
   if (!profile) {
     return Widget::GetCustomTheme();
@@ -116,6 +130,7 @@ ui::ColorProviderKey::ThemeInitializerSupplier* CefWidgetImpl::GetCustomTheme()
   auto* theme_service = ThemeServiceFactory::GetForProfile(profile);
   return theme_service->UsingDeviceTheme() ? nullptr
                                            : theme_service->GetThemeSupplier();
+#endif
 }
 
 void CefWidgetImpl::OnNativeWidgetDestroyed() {
@@ -145,12 +160,14 @@ ui::ColorProviderKey CefWidgetImpl::GetColorProviderKey() const {
   return widget_key;
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 void CefWidgetImpl::OnThemeChanged() {
   // When the Chrome theme changes, the NativeTheme may also change.
   SelectNativeTheme();
 
   NotifyThemeColorsChanged(/*chrome_theme=*/true, /*call_theme_changed=*/true);
 }
+#endif
 
 void CefWidgetImpl::NotifyThemeColorsChanged(bool chrome_theme,
                                              bool call_theme_changed) {

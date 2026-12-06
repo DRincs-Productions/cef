@@ -9,12 +9,17 @@
 #include "base/path_service.h"
 #include "cef/include/test/cef_test_helpers.h"
 #include "cef/libcef/browser/browser_host_base.h"
-#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/api_version_util.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+// Roves content-only bootstrap: only Alloy style browsers exist, so the
+// Chrome style test helpers below return early.
+#include "cef/libcef/browser/chrome/chrome_browser_host_impl.h"
 #include "chrome/browser/password_manager/factories/profile_password_store_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#endif
 #include "components/password_manager/core/browser/password_store/password_store_interface.h"
 #include "components/password_manager/core/browser/password_store/smart_bubble_stats_store.h"
 #include "net/base/features.h"
@@ -55,6 +60,9 @@ int CefGetChromeBrowserOwnedWidgetCountForTests(CefRefPtr<CefBrowser> browser) {
     return -1;
   }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return -1;
+#else
   auto chrome_browser = ChromeBrowserHostImpl::FromBaseChecked(browser_base);
   auto* browser_view =
       BrowserView::GetBrowserViewForBrowser(chrome_browser->browser());
@@ -76,6 +84,7 @@ int CefGetChromeBrowserOwnedWidgetCountForTests(CefRefPtr<CefBrowser> browser) {
         }
       });
   return count;
+#endif
 }
 
 void CefClearChromeBrowserPasswordDismissalStatsForTests(
@@ -99,6 +108,9 @@ void CefClearChromeBrowserPasswordDismissalStatsForTests(
     return;
   }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  std::move(complete).Run();
+#else
   auto chrome_browser = ChromeBrowserHostImpl::FromBaseChecked(browser_base);
   auto password_store = ProfilePasswordStoreFactory::GetForProfile(
       Profile::FromBrowserContext(chrome_browser->GetBrowserContext()),
@@ -118,4 +130,5 @@ void CefClearChromeBrowserPasswordDismissalStatsForTests(
           },
           expected_origin),
       base::Time(), base::Time::Max(), std::move(complete));
+#endif
 }

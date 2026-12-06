@@ -8,7 +8,12 @@
 #include "cef/libcef/browser/context.h"
 #include "cef/libcef/browser/prefs/pref_names.h"
 #include "cef/libcef/browser/prefs/pref_registrar.h"
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "content/public/browser/content_browser_client.h"
+#include "content/public/common/content_client.h"
+#else
 #include "chrome/browser/profiles/profile.h"
+#endif
 #include "components/language/core/browser/pref_names.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
@@ -24,6 +29,7 @@ std::string ComputeAcceptLanguageFromPref(const std::string& language_pref) {
   return net::HttpUtil::GenerateAcceptLanguageHeader(accept_languages_str);
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 // Return the most relevant setting based on |profile|.
 std::string GetAcceptLanguageListSetting(Profile* profile) {
   if (auto* browser_context = CefBrowserContext::FromProfile(profile)) {
@@ -40,6 +46,7 @@ std::string GetAcceptLanguageListSetting(Profile* profile) {
 
   return std::string();
 }
+#endif
 
 }  // namespace
 
@@ -55,6 +62,12 @@ void RegisterProfilePrefs(PrefRegistrySimple* registry) {
                                       registry);
 }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+std::string GetAcceptLanguageList(content::BrowserContext* browser_context) {
+  return ComputeAcceptLanguageFromPref(
+      content::GetContentClient()->browser()->GetAcceptLangs(browser_context));
+}
+#else
 std::string GetAcceptLanguageList(Profile* profile) {
   // Always prefer to the CEF settings configuration, if specified.
   std::string accept_language_list = GetAcceptLanguageListSetting(profile);
@@ -91,5 +104,6 @@ void SetInitialProfilePrefs(Profile* profile) {
     prefs->SetString(language::prefs::kSelectedLanguages, accept_language_list);
   }
 }
+#endif
 
 }  // namespace browser_prefs

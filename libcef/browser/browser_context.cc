@@ -15,12 +15,16 @@
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "cef/libcef/browser/context.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "cef/libcef/browser/media_router/media_router_manager.h"
+#endif
 #include "cef/libcef/browser/request_context_impl.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "cef/libcef/common/cef_switches.h"
 #include "cef/libcef/common/frame_util.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/profiles/profile.h"
+#endif
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
@@ -224,7 +228,9 @@ void CefBrowserContext::Shutdown() {
   g_manager.Get().RemoveImpl(this, cache_path_);
 
   // Destroy objects that may hold references to the MediaRouter.
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   media_router_manager_.reset();
+#endif
 
   // Invalidate any Getter references to this object.
   weak_ptr_factory_.InvalidateWeakPtrs();
@@ -288,10 +294,12 @@ CefBrowserContext* CefBrowserContext::FromBrowserContext(
   return g_manager.Get().GetImplFromBrowserContext(context);
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 // static
 CefBrowserContext* CefBrowserContext::FromProfile(const Profile* profile) {
   return FromBrowserContext(profile);
 }
+#endif
 
 // static
 std::vector<CefBrowserContext*> CefBrowserContext::GetAll() {
@@ -390,6 +398,7 @@ network::mojom::NetworkContext* CefBrowserContext::GetNetworkContext() {
   return browser_context->GetDefaultStoragePartition()->GetNetworkContext();
 }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 CefMediaRouterManager* CefBrowserContext::GetMediaRouterManager() {
   CEF_REQUIRE_UIT();
   if (!media_router_manager_) {
@@ -398,6 +407,7 @@ CefMediaRouterManager* CefBrowserContext::GetMediaRouterManager() {
   }
   return media_router_manager_.get();
 }
+#endif
 
 CefRefPtr<CefRequestContextImpl> CefBrowserContext::GetAnyRequestContext(
     bool prefer_no_handler) const {

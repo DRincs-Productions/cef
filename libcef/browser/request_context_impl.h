@@ -9,7 +9,10 @@
 #include "base/memory/raw_ptr.h"
 #include "cef/include/cef_request_context.h"
 #include "cef/libcef/browser/browser_context.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "cef/libcef/browser/media_router/media_router_impl.h"
+#endif
 #include "cef/libcef/browser/net_service/cookie_manager_impl.h"
 #include "cef/libcef/browser/thread_util.h"
 
@@ -64,7 +67,9 @@ class CefRequestContextImpl : public CefRequestContext {
 
   // Returns the Profile for the specified |request_context|. Will return the
   // global Profile if |request_context| is NULL.
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   static Profile* GetProfile(CefRefPtr<CefRequestContext> request_context);
+#endif
 
   // Verify that the browser context can be directly accessed (e.g. on the UI
   // thread and initialized).
@@ -227,8 +232,10 @@ class CefRequestContextImpl : public CefRequestContext {
   void InitializeCookieManagerInternal(
       CefRefPtr<CefCookieManagerImpl> cookie_manager,
       CefRefPtr<CefCompletionCallback> callback);
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   void InitializeMediaRouterInternal(CefRefPtr<CefMediaRouterImpl> media_router,
                                      CefRefPtr<CefCompletionCallback> callback);
+#endif
 
   CefBrowserContext* browser_context() const;
 

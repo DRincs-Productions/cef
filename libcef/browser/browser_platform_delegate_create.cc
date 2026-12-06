@@ -8,11 +8,14 @@
 #include "build/build_config.h"
 #include "cef/libcef/browser/browser_host_base.h"
 #include "cef/libcef/browser/browser_platform_delegate.h"
+#include "cef/libcef/browser/context.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "cef/libcef/browser/chrome/browser_platform_delegate_chrome.h"
 #include "cef/libcef/browser/chrome/views/browser_platform_delegate_chrome_child_window.h"
 #include "cef/libcef/browser/chrome/views/browser_platform_delegate_chrome_views.h"
 #include "cef/libcef/browser/chrome/views/chrome_child_window.h"
-#include "cef/libcef/browser/context.h"
+#endif
 #include "cef/libcef/browser/views/browser_platform_delegate_views.h"
 
 #if BUILDFLAG(IS_WIN)
@@ -70,6 +73,7 @@ std::unique_ptr<CefBrowserPlatformDelegate> CefBrowserPlatformDelegate::Create(
   const SkColor background_color = CefContext::Get()->GetBackgroundColor(
       &create_params.settings, is_windowless ? STATE_ENABLED : STATE_DISABLED);
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   if (create_params.IsChromeStyle()) {
     CefWindowInfo window_info;
     if (create_params.window_info) {
@@ -96,6 +100,7 @@ std::unique_ptr<CefBrowserPlatformDelegate> CefBrowserPlatformDelegate::Create(
     return std::make_unique<CefBrowserPlatformDelegateChrome>(
         std::move(native_delegate));
   }
+#endif
 
   if (create_params.browser_view ||
       create_params.popup_with_views_hosted_opener) {

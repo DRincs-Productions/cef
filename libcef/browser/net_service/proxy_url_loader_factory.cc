@@ -21,7 +21,10 @@
 #include "cef/libcef/common/cef_switches.h"
 #include "cef/libcef/common/net/scheme_registration.h"
 #include "cef/libcef/common/net_service/net_service_util.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "components/safe_browsing/core/common/safebrowsing_constants.h"
+#endif
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
@@ -1249,10 +1252,13 @@ void InterceptedRequest::OnURLLoaderClientError() {
 
 void InterceptedRequest::OnURLLoaderError(uint32_t custom_reason,
                                           const std::string& description) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // Roves content-only bootstrap: no Safe Browsing throttles cancel loads.
   if (custom_reason == network::mojom::URLLoader::kClientDisconnectReason &&
       description == safe_browsing::kCustomCancelReasonForURLLoader) {
     SendErrorCallback(safe_browsing::kNetErrorCodeForSafeBrowsing, true);
   }
+#endif
 
   got_loader_error_ = true;
 

@@ -6,8 +6,11 @@
 #include "cef/libcef/browser/file_dialog_runner.h"
 
 #include "cef/libcef/browser/browser_host_base.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/file_select_helper.h"
 #include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
+#endif
 #include "ui/shell_dialogs/select_file_dialog_factory.h"
 #include "ui/shell_dialogs/select_file_policy.h"
 
@@ -63,6 +66,8 @@ class CefSelectFileDialog final : public ui::SelectFileDialog {
     // 1. Browser associated with the SelectFilePolicy. This is the most
     // reliable mechanism if specified at the SelectFileDialog::Create call
     // site.
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+    // Roves content-only bootstrap: there is no ChromeSelectFilePolicy.
     if (select_file_policy_) {
       auto chrome_policy =
           static_cast<ChromeSelectFilePolicy*>(select_file_policy_.get());
@@ -74,6 +79,7 @@ class CefSelectFileDialog final : public ui::SelectFileDialog {
         LOG(WARNING) << "No browser associated with SelectFilePolicy";
       }
     }
+#endif
 
     // 2. Browser associated with the top-level native window (owning_window).
     // This should be reliable with windowed browsers. However, |owning_window|

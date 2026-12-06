@@ -4,7 +4,10 @@
 
 #include "cef/libcef/browser/views/view_adapter.h"
 
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "cef/libcef/browser/chrome/views/toolbar_view_impl.h"
+#endif
 #include "cef/libcef/browser/views/basic_label_button_impl.h"
 #include "cef/libcef/browser/views/basic_panel_impl.h"
 #include "cef/libcef/browser/views/browser_view_impl.h"
@@ -41,9 +44,12 @@ CefViewAdapter* CefViewAdapter::GetFor(CefRefPtr<CefView> view) {
     adapter = static_cast<CefScrollViewImpl*>(view->AsScrollView().get());
   } else if (view->AsTextfield()) {
     adapter = static_cast<CefTextfieldImpl*>(view->AsTextfield().get());
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+    // Roves content-only bootstrap: no Chrome toolbar.
   } else if (view->GetTypeString().ToString() ==
              CefToolbarViewImpl::kTypeString) {
     adapter = static_cast<CefToolbarViewImpl*>(view.get());
+#endif
   }
 
   DCHECK(adapter);
