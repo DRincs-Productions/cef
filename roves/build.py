@@ -252,20 +252,31 @@ def run_verify_shard(work_dir, index, count, force_clean):
   """
   src, env = prepare_verify(work_dir, force_clean)
   out = os.path.join(src, 'out', 'Release_GN_x64')
-  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
-  inputs = subprocess.check_output([ninja_exe, '-C', out, '-t', 'inputs',
-                                    'libcef'],
-                                   cwd=src,
-                                   env=env,
-                                   text=True)
-  objects = [l.strip() for l in inputs.splitlines() if l.strip().endswith('.obj')]
+  objects = ninja_object_inputs(src, out, env, 'libcef')
   mine = shard_objects(objects, index, count)
   log('libcef objects: %d; shard %d/%d: %d' % (len(objects), index, count,
                                                len(mine)))
+  compile_object_targets(src, out, env, mine)
+  log('compiled shard %d/%d (%d objects)' % (index, count, len(mine)))
+
+
+def ninja_object_inputs(src, out, env, target):
+  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  inputs = subprocess.check_output([ninja_exe, '-C', out, '-t', 'inputs',
+                                    target],
+                                   cwd=src,
+                                   env=env,
+                                   text=True)
+  return sorted({line.strip().removeprefix('./') for line in inputs.splitlines()
+                 if line.strip().endswith('.obj')})
+
+
+def compile_object_targets(src, out, env, objects):
+  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
   # Ninja escapes '$', ' ' and ':' in paths with '$'.
   escaped = [
       '    ' + o.replace('$', '$$').replace(' ', '$ ').replace(':', '$:')
-      for o in mine
+      for o in objects
   ]
   with open(os.path.join(out, 'roves_shard.ninja'), 'w', newline='\n') as f:
     f.write('include build.ninja\n')
@@ -278,7 +289,6 @@ def run_verify_shard(work_dir, index, count, force_clean):
   ]
   log(' '.join(ninja))
   run_ninja_reporting(ninja, src, env)
-  log('compiled shard %d/%d (%d objects)' % (index, count, len(mine)))
 
 
 def find_distrib(work_dir):
@@ -410,14 +420,83 @@ def package_bootstrap_reference(src, out_dir, destination, env):
     shutil.copy2(source, target)
 
 
-def run_bootstrap_reference(work_dir, destination, force_clean):
+def stage_headless_objects(out_dir, destination, objects):
+  os.makedirs(destination)
+  for relative in objects:
+    target = os.path.join(destination, relative)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copy2(os.path.join(out_dir, relative), target)
+
+
+def use_prebuilt_objects(out_dir, objects):
+  """Remove producer edges for files restored from this run's artifacts."""
+  remaining = set(objects)
+  for root, _, files in os.walk(out_dir):
+    for filename in files:
+      if not filename.endswith('.ninja'):
+        continue
+      path = os.path.join(root, filename)
+      with open(path, encoding='utf-8', newline='') as source:
+        original = source.readlines()
+      lines = []
+      skip_bindings = False
+      for line in original:
+        if skip_bindings and line.startswith((' ', '\t')):
+          continue
+        skip_bindings = False
+        if line.startswith('build '):
+          outputs, _, _ = line[6:].partition(': ')
+          outputs = outputs.removeprefix('./')
+          if outputs in remaining:
+            if line.rstrip().endswith('$'):
+              raise RuntimeError('Unexpected continued object edge: ' + outputs)
+            remaining.remove(outputs)
+            skip_bindings = True
+            continue
+        lines.append(line)
+      if len(lines) != len(original):
+        with open(path, 'w', encoding='utf-8', newline='') as target:
+          target.writelines(lines)
+  if remaining:
+    raise RuntimeError('Missing Ninja producer edges for %d objects: %s' %
+                       (len(remaining), ', '.join(sorted(remaining)[:5])))
+
+
+def run_bootstrap_reference(work_dir, destination, force_clean,
+                            shard=None, prebuilt=None):
   """Build and stage Chromium's standalone Windows embedder."""
   start = time.monotonic()
   src, env = prepare_verify(work_dir, force_clean)
   out_dir = os.path.join(src, 'out', 'Release_GN_x64')
   check_browser_graph(out_dir, '//headless:headless_shell', src=src, env=env)
+  if shard or prebuilt:
+    objects = ninja_object_inputs(src, out_dir, env, 'headless_shell')
+    if not objects or any(not re.fullmatch(r'[A-Za-z0-9_./+-]+', path)
+                          or '..' in path.split('/') or path.startswith('/')
+                          for path in objects):
+      raise RuntimeError('Invalid Headless object manifest')
+  if shard:
+    index, count = shard
+    start = len(objects) * (index - 1) // count
+    end = len(objects) * index // count
+    selected = objects[start:end]
+    log('Headless shard %d/%d: %d objects' % (index, count, len(selected)))
+    compile_object_targets(src, out_dir, env, selected)
+    stage_headless_objects(out_dir, destination, selected)
+    return
+
   ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
-  run_ninja_reporting([ninja, '-C', out_dir, 'headless_shell'], src, env)
+  command = [ninja, '-C', out_dir]
+  if prebuilt:
+    for relative in objects:
+      target = os.path.join(out_dir, relative)
+      os.makedirs(os.path.dirname(target), exist_ok=True)
+      shutil.copy2(os.path.join(prebuilt, relative), target)
+    use_prebuilt_objects(out_dir, objects)
+    with open(os.path.join(out_dir, 'roves_link.ninja'), 'w', newline='\n') as f:
+      f.write('include build.ninja\n')
+    command += ['-f', 'roves_link.ninja']
+  run_ninja_reporting(command + ['headless_shell'], src, env)
   package_bootstrap_reference(src, out_dir, destination, env)
   log('Headless reference built and staged in %.1f minutes' %
       ((time.monotonic() - start) / 60))
@@ -474,6 +553,11 @@ def main():
                       help='GN label to audit (default: //cef:libcef).')
   parser.add_argument('--bootstrap-reference', metavar='DESTINATION',
                       help='Build and stage standalone Chromium Headless.')
+  headless_inputs = parser.add_mutually_exclusive_group()
+  headless_inputs.add_argument('--headless-shard', metavar='I/N',
+                               help='Compile one Headless object shard.')
+  headless_inputs.add_argument('--headless-objects', metavar='DIR',
+                               help='Link using objects from all shards.')
   parser.add_argument('--smoke-bootstrap-reference', metavar='EXE',
                       help='Smoke-test an already built Headless executable.')
   args = parser.parse_args()
@@ -495,9 +579,15 @@ def main():
                                            tag, work_dir))
 
   if args.bootstrap_reference:
+    shard = None
+    if args.headless_shard:
+      match = re.fullmatch(r'([1-9]\d*)/([1-9]\d*)', args.headless_shard)
+      if not match or int(match[1]) > int(match[2]):
+        parser.error('--headless-shard expects I/N with 1 <= I <= N')
+      shard = (int(match[1]), int(match[2]))
     run_bootstrap_reference(work_dir,
                             os.path.abspath(args.bootstrap_reference),
-                            args.force_clean)
+                            args.force_clean, shard, args.headless_objects)
     return
 
   if args.shard:
