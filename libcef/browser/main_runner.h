@@ -13,7 +13,15 @@
 #include "base/memory/raw_ptr.h"
 #include "cef/include/cef_app.h"
 #include "cef/libcef/browser/ui_thread.h"
+#include "cef/libcef/features/features.h"
+
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/common/roves/roves_main_delegate.h"
+using CefMainDelegate = RovesMainDelegate;
+#else
 #include "cef/libcef/common/chrome/chrome_main_delegate_cef.h"
+using CefMainDelegate = ChromeMainDelegateCef;
+#endif
 #include "components/keep_alive_registry/scoped_keep_alive.h"
 #include "content/public/app/content_main_runner.h"
 #include "content/public/browser/browser_main_runner.h"
@@ -53,7 +61,7 @@ class CefMainRunner final {
                                 CefRefPtr<CefApp> application,
                                 void* windows_sandbox_info);
 
-  // Called from ChromeMainDelegateCef.
+  // Called from CefMainDelegate.
   void PreBrowserMain();
   int RunMainProcess(content::MainFunctionParams main_function_params);
 
@@ -100,7 +108,7 @@ class CefMainRunner final {
   bool initialized_ = false;
   int exit_code_ = -1;
 
-  std::unique_ptr<ChromeMainDelegateCef> main_delegate_;
+  std::unique_ptr<CefMainDelegate> main_delegate_;
 
   std::unique_ptr<ScopedKeepAlive> keep_alive_;
 

@@ -84,6 +84,7 @@ buildflag_header("buildflags") {
 
   flags = [
     "ENABLE_CEF=$enable_cef",
+    "ROVES_CONTENT_BOOTSTRAP=$roves_content_bootstrap",
   ]
 }
 
