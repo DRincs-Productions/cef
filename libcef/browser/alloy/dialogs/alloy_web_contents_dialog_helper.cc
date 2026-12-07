@@ -37,6 +37,7 @@ bool AlloyWebContentsDialogHelper::IsWebContentsVisible(
   } else if (auto native_view = web_contents->GetNativeView()) {
 #if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
     // Roves content-only bootstrap: no platform_util (//chrome/browser).
+    (void)native_view;
     return web_contents->GetVisibility() == content::Visibility::VISIBLE;
 #else
     return platform_util::IsVisible(native_view);
