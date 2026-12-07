@@ -23,20 +23,46 @@
 #include "ui/color/color_provider_manager.h"
 #include "ui/display/screen.h"
 #include "ui/native_theme/native_theme.h"
+#include "ui/views/layout/layout_provider.h"
 #include "ui/views/views_delegate.h"
 
 #if defined(USE_AURA)
 #include "ui/aura/env.h"
+#include "ui/views/buildflags.h"
 #include "ui/views/widget/desktop_aura/desktop_screen.h"
+#include "ui/views/widget/native_widget_aura.h"
 #include "ui/wm/core/wm_state.h"
+#if BUILDFLAG(ENABLE_DESKTOP_AURA)
+#include "ui/views/widget/desktop_aura/desktop_native_widget_aura.h"
 #endif
-
-#if !BUILDFLAG(IS_MAC)
-#include "ui/views/test/desktop_test_views_delegate.h"
 #endif
 
 namespace {
 RovesBrowserMainParts* g_main_parts = nullptr;
+
+// Picks the native widget for CefWindow/CefBrowserView widgets, as
+// views::DesktopTestViewsDelegate (testonly) and ChromeViewsDelegate do: a
+// desktop widget for top-level windows, menus and tooltips, a child
+// NativeWidgetAura otherwise. On macOS the default (NativeWidgetMac) is used.
+class RovesViewsDelegate : public views::ViewsDelegate {
+ public:
+  void OnBeforeWidgetInit(
+      views::Widget::InitParams* params,
+      views::internal::NativeWidgetDelegate* delegate) override {
+#if BUILDFLAG(ENABLE_DESKTOP_AURA)
+    if (params->native_widget) {
+      return;
+    }
+    if (params->parent && params->child &&
+        params->type != views::Widget::InitParams::TYPE_MENU &&
+        params->type != views::Widget::InitParams::TYPE_TOOLTIP) {
+      params->native_widget = new views::NativeWidgetAura(delegate);
+    } else {
+      params->native_widget = new views::DesktopNativeWidgetAura(delegate);
+    }
+#endif
+  }
+};
 }  // namespace
 
 RovesBrowserMainParts::RovesBrowserMainParts() = default;
@@ -63,12 +89,8 @@ void RovesBrowserMainParts::ToolkitInitialized() {
   wm_state_ = std::make_unique<wm::WMState>();
 #endif
 
-#if BUILDFLAG(IS_MAC)
-  // TODO(roves): a ViewsDelegate and LayoutProvider without ChromeViewsDelegate
-  // for the macOS content-only bootstrap.
-#else
-  views_delegate_ = std::make_unique<views::DesktopTestViewsDelegate>();
-#endif
+  views_delegate_ = std::make_unique<RovesViewsDelegate>();
+  layout_provider_ = std::make_unique<views::LayoutProvider>();
 
   ui::ColorProviderManager::Get().AppendColorProviderInitializer(
       base::BindRepeating(color::AddComponentsColorMixers));
@@ -131,5 +153,6 @@ void RovesBrowserMainParts::PostMainMessageLoopRun() {
 }
 
 void RovesBrowserMainParts::PostDestroyThreads() {
+  layout_provider_.reset();
   views_delegate_.reset();
 }

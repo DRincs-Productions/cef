@@ -24,6 +24,7 @@ class OSCryptAsync;
 }
 
 namespace views {
+class LayoutProvider;
 class ViewsDelegate;
 }
 
@@ -91,6 +92,7 @@ class RovesBrowserMainParts : public content::BrowserMainParts {
   std::unique_ptr<display::ScopedNativeScreen> screen_;
 #endif
   std::unique_ptr<views::ViewsDelegate> views_delegate_;
+  std::unique_ptr<views::LayoutProvider> layout_provider_;
 };
 
 #endif  // CEF_LIBCEF_BROWSER_ROVES_ROVES_BROWSER_MAIN_PARTS_H_

@@ -1169,9 +1169,7 @@ source_set("libcef_static") {
       "//components/mirroring/service:mirroring_service",
       "//components/spellcheck/common",
 
-      # Views toolkit (CefWindow, OSR screen): WMState, desktop screen and the
-      # test ViewsDelegate the former Alloy bootstrap used.
-      "//ui/views:test_support",
+      # Views toolkit (CefWindow, OSR screen): WMState and desktop screen.
       "//ui/wm",
 
       # Cookie encryption (RovesBrowserMainParts).
