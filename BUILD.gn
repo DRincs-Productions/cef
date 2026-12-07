@@ -1162,7 +1162,14 @@ source_set("libcef_static") {
   }
 
   if (v8_use_external_startup_data && use_v8_context_snapshot) {
-    deps += [ "//tools/v8_context_snapshot" ]
+    # Roves: a runtime file, not a compile input. As a deps entry (an action)
+    # it made every libcef_static object wait for the snapshot generator, i.e.
+    # for most of Chromium to be compiled and linked, which breaks the sharded
+    # build on GitHub runners (roves/build.py --package-shard).
+    if (!defined(data_deps)) {
+      data_deps = []
+    }
+    data_deps += [ "//tools/v8_context_snapshot" ]
   }
 
   if (use_aura) {

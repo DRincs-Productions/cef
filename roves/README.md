@@ -72,6 +72,28 @@ Studio.
 `python roves/build.py --verify TARGETS` builds chosen ninja targets with all
 their dependencies, for local checks.
 
+### Distribution on GitHub runners (`--package-shard`, `--package-objects`)
+
+`.github/workflows/roves-package.yml` makes the cef-rs zip (the folder to
+extract into `CEF_PATH`) on GitHub-hosted runners in two passes. Twenty jobs
+run `--package-shard I/20`: each compiles one range of the object files of
+the minimal distribution (`ninja -t inputs cefsimple bootstrap bootstrapc`)
+and uploads them. One more job runs `--package-objects DIR`: it restores
+every object, removes their compile edges from the Ninja files, builds the
+rest (Rust crates, resources, the V8 context snapshot, links), runs
+`make_distrib.py --minimal` and zips the cef-rs layout. A last job attaches
+the zip and `SHA256SUMS.txt` to a draft GitHub Release
+(`roves-package-<variant>-<run>`); publishing it is a manual decision.
+Push `roves/package` for the Chrome bootstrap or `roves/package-content` for
+`roves_content_bootstrap=true`.
+
+The build is a release build without ThinLTO and PGO (`is_official_build`
+false, `dcheck_always_on=false`, `symbol_level=0`), so the final link only
+links. `libcef_static` lists `//tools/v8_context_snapshot` in `data_deps`
+rather than `deps`: as a dependency on an action it made every CEF object
+wait for the snapshot generator, which needs most of Chromium compiled and
+linked, and the shard with CEF's objects ran out of time.
+
 ## Build machine
 
 Install once:

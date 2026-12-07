@@ -1,0 +1,107 @@
+# Builds the Roves CEF distribution for cef-rs (CEF_PATH) on GitHub-hosted
+# Windows runners, in two passes: a full libcef does not fit one runner
+# (4 cores, 6 hours), so the object files of the minimal distribution are
+# compiled in shards (roves/build.py --package-shard I/N) and uploaded; one
+# more job restores them, links, runs make_distrib.py and zips the result in
+# the cef-rs layout. Release build without ThinLTO/PGO (is_official_build is
+# false). The zip is attached to a draft GitHub Release for testing in the
+# Roves player; publishing a draft stays a manual decision.
+# Started by pushing roves/package (Chrome bootstrap) or roves/package-content
+# (content-only bootstrap, roves_content_bootstrap=true), or by hand.
+name: Roves CEF package (Windows x64, sharded)
+
+on:
+  push:
+    branches: [roves/package, roves/package-content]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roves-cef-package-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || '' }}
+  VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || 'chrome' }}
+
+jobs:
+  compile:
+    name: package shard ${{ matrix.shard }}/20
+    runs-on: windows-2025
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]') }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: ./.github/actions/roves-windows-setup
+      - name: Compile a shard of the distribution objects
+        shell: pwsh
+        run: python roves/build.py --package-shard ${{ matrix.shard }}/20 --package-objects-out package-objects
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-objects-${{ matrix.shard }}
+          path: package-objects/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-ninja-log-${{ matrix.shard }}
+          path: ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/.ninja_log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+
+  link:
+    needs: compile
+    runs-on: windows-2025
+    timeout-minutes: 355
+    outputs:
+      name: ${{ steps.build.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: ./.github/actions/roves-windows-setup
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-objects-*
+          merge-multiple: true
+          path: ${{ env.ROVES_CEF_WORK_DIR }}-objects
+      - name: Link and make the distribution
+        id: build
+        shell: pwsh
+        run: python roves/build.py --package-objects "${{ env.ROVES_CEF_WORK_DIR }}-objects" --package-suffix "_${{ env.VARIANT }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roves-cef-${{ env.VARIANT }}-windows-x86_64
+          path: ${{ steps.build.outputs.zip }}
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: link
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: roves-cef-${{ env.VARIANT }}-windows-x86_64
+          path: dist
+      - name: Create a draft release with the zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.link.outputs.name }}
+        run: |
+          tag="roves-package-${VARIANT}-${GITHUB_RUN_NUMBER}"
+          zip="$(ls dist/*.zip)"
+          sha256sum "$zip" | sed 's#dist/##' > dist/SHA256SUMS.txt
+          gh release create "$tag" "$zip" dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "$NAME ($VARIANT, test build $GITHUB_RUN_NUMBER)" \
+            --notes "Roves CEF minimal distribution for Windows x64, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO/PGO, from $GITHUB_SHA (run $GITHUB_RUN_ID). Draft for testing in the Roves player; not published."
+          echo "::notice::draft release $tag with $(basename "$zip")"

@@ -150,14 +150,24 @@ def run_automate(work_dir, official, force_clean):
   subprocess.check_call(cmd, env=env)
 
 
-def prepare_verify(work_dir, force_clean):
+def prepare_verify(work_dir, force_clean, package=False):
   """Sync, apply the CEF patches and run gn gen, without building.
 
+  With `package`, the GN arguments are those of the sharded distribution
+  (run_package_shard/run_package_link) instead of the compile check.
   Returns (src dir, environment with depot_tools on PATH).
   """
   env = build_env(official=False, symbols=False)
-  # Compile checks do not need the generated Blink context snapshot.
-  env['GN_DEFINES'] += ' use_v8_context_snapshot=false roves_compile_only=true'
+  if package:
+    # Release build without ThinLTO and PGO (is_official_build=false): the
+    # final link then only links, so it fits one GitHub-hosted runner after
+    # the shards. DCHECKs default to on outside official builds.
+    env['GN_DEFINES'] += ' dcheck_always_on=false'
+  else:
+    # Compile checks do not need the generated Blink context snapshot.
+    env['GN_DEFINES'] += (' use_v8_context_snapshot=false'
+                          ' roves_compile_only=true')
+  log('GN_DEFINES=%s' % env['GN_DEFINES'])
   cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
   log(' '.join(cmd))
   subprocess.check_call(cmd, env=env)
@@ -260,10 +270,10 @@ def run_verify_shard(work_dir, index, count, force_clean):
   log('compiled shard %d/%d (%d objects)' % (index, count, len(mine)))
 
 
-def ninja_object_inputs(src, out, env, target):
+def ninja_object_inputs(src, out, env, *targets):
   ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
-  inputs = subprocess.check_output([ninja_exe, '-C', out, '-t', 'inputs',
-                                    target],
+  inputs = subprocess.check_output([ninja_exe, '-C', out, '-t', 'inputs'] +
+                                   list(targets),
                                    cwd=src,
                                    env=env,
                                    text=True)
@@ -285,7 +295,10 @@ def compile_object_targets(src, out, env, objects):
     f.write('\n')
   ninja = [
       ninja_exe, '-C', out, '-f', 'roves_shard.ninja',
-      '-j', str((os.cpu_count() or 2) + 2), 'roves_shard'
+      '-j', str((os.cpu_count() or 2) + 2),
+      # Keep going after a failed object, so that one run reports every
+      # compile error of the shard instead of only the first.
+      '-k', '0', 'roves_shard'
   ]
   log(' '.join(ninja))
   run_ninja_reporting(ninja, src, env)
@@ -423,7 +436,7 @@ def package_bootstrap_reference(src, out_dir, destination, env):
     shutil.copy2(source, target)
 
 
-def stage_headless_objects(out_dir, destination, objects):
+def stage_objects(out_dir, destination, objects):
   os.makedirs(destination)
   for relative in objects:
     target = os.path.join(destination, relative)
@@ -485,7 +498,7 @@ def run_bootstrap_reference(work_dir, destination, force_clean,
     selected = objects[start:end]
     log('Headless shard %d/%d: %d objects' % (index, count, len(selected)))
     compile_object_targets(src, out_dir, env, selected)
-    stage_headless_objects(out_dir, destination, selected)
+    stage_objects(out_dir, destination, selected)
     return
 
   ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
@@ -503,6 +516,66 @@ def run_bootstrap_reference(work_dir, destination, force_clean,
   package_bootstrap_reference(src, out_dir, destination, env)
   log('Headless reference built and staged in %.1f minutes' %
       ((time.monotonic() - start) / 60))
+
+
+# Ninja targets of the minimal distribution (make_distrib.py --minimal): libcef
+# with its runtime files, and the bootstrap executables. cefsimple is the
+# target automate-git.py builds; it pulls in libcef and its data.
+PACKAGE_TARGETS = ('cefsimple', 'bootstrap', 'bootstrapc')
+
+
+def package_objects(src, out_dir, env):
+  objects = ninja_object_inputs(src, out_dir, env, *PACKAGE_TARGETS)
+  if not objects or any(not re.fullmatch(r'[A-Za-z0-9_./+-]+', path)
+                        or '..' in path.split('/') or path.startswith('/')
+                        for path in objects):
+    raise RuntimeError('Invalid object manifest')
+  return objects
+
+
+def run_package_shard(work_dir, index, count, destination, force_clean):
+  """Compile shard `index` of `count` of the distribution's object files and
+  copy them to `destination`, for run_package_link on another runner."""
+  src, env = prepare_verify(work_dir, force_clean, package=True)
+  out_dir = os.path.join(src, 'out', 'Release_GN_x64')
+  objects = package_objects(src, out_dir, env)
+  mine = shard_objects(objects, index, count)
+  log('distribution objects: %d; shard %d/%d: %d' % (len(objects), index,
+                                                     count, len(mine)))
+  compile_object_targets(src, out_dir, env, mine)
+  stage_objects(out_dir, destination, mine)
+
+
+def run_package_link(work_dir, prebuilt, force_clean):
+  """Link the distribution from the shards' objects and make the minimal
+  binary distribution (make_distrib.py), without archive or docs. Only the
+  steps that are not object compiles run here: Rust crates, resources, the
+  V8 context snapshot and the links."""
+  start = time.monotonic()
+  src, env = prepare_verify(work_dir, force_clean, package=True)
+  out_dir = os.path.join(src, 'out', 'Release_GN_x64')
+  objects = package_objects(src, out_dir, env)
+  missing = [o for o in objects if not os.path.isfile(os.path.join(prebuilt, o))]
+  if missing:
+    raise RuntimeError('%d objects missing from the shards: %s' %
+                       (len(missing), ', '.join(missing[:5])))
+  for relative in objects:
+    target = os.path.join(out_dir, relative)
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    shutil.copy2(os.path.join(prebuilt, relative), target)
+  use_prebuilt_objects(out_dir, objects)
+  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  run_ninja_reporting([ninja, '-C', out_dir] + list(PACKAGE_TARGETS), src, env)
+  log('linked in %.1f minutes' % ((time.monotonic() - start) / 60))
+
+  distrib = os.path.join(src, 'cef', 'binary_distrib')
+  if os.path.exists(distrib):
+    shutil.rmtree(distrib)
+  subprocess.check_call([
+      sys.executable, 'make_distrib.py', '--output-dir=%s' % distrib,
+      '--allow-partial', '--ninja-build', '--x64-build', '--minimal',
+      '--no-docs', '--no-archive', '--no-symbols'
+  ], cwd=os.path.join(src, 'cef', 'tools'), env=env)
 
 
 def check_browser_graph(out_dir, target, src=None, env=None):
@@ -561,6 +634,18 @@ def main():
                                help='Compile one Headless object shard.')
   headless_inputs.add_argument('--headless-objects', metavar='DIR',
                                help='Link using objects from all shards.')
+  package_inputs = parser.add_mutually_exclusive_group()
+  package_inputs.add_argument('--package-shard', metavar='I/N',
+                              help='Compile shard I of N of the distribution '
+                              'objects into --package-objects-out.')
+  package_inputs.add_argument('--package-objects', metavar='DIR',
+                              help='Link the distribution from the objects of '
+                              'all shards and make the cef-rs zip.')
+  parser.add_argument('--package-objects-out', metavar='DIR',
+                      default='package-objects',
+                      help='Where --package-shard copies its objects.')
+  parser.add_argument('--package-suffix', default='',
+                      help='Appended to the zip name (e.g. _content).')
   parser.add_argument('--smoke-bootstrap-reference', metavar='EXE',
                       help='Smoke-test an already built Headless executable.')
   args = parser.parse_args()
@@ -593,6 +678,15 @@ def main():
                             args.force_clean, shard, args.headless_objects)
     return
 
+  if args.package_shard:
+    match = re.fullmatch(r'([1-9]\d*)/([1-9]\d*)', args.package_shard)
+    if not match or int(match[1]) > int(match[2]):
+      parser.error('--package-shard expects I/N with 1 <= I <= N')
+    run_package_shard(work_dir, int(match[1]), int(match[2]),
+                      os.path.abspath(args.package_objects_out),
+                      args.force_clean)
+    return
+
   if args.shard:
     index, count = (int(n) for n in args.shard.split('/'))
     if not 1 <= index <= count:
@@ -605,12 +699,18 @@ def main():
     run_verify(work_dir, targets, force_clean=args.force_clean)
     return
 
-  run_automate(work_dir, official=not args.dev, force_clean=args.force_clean)
+  if args.package_objects:
+    run_package_link(work_dir, os.path.abspath(args.package_objects),
+                     args.force_clean)
+  else:
+    run_automate(work_dir, official=not args.dev,
+                 force_clean=args.force_clean)
 
   out_dir = os.path.join(work_dir, 'out')
   os.makedirs(out_dir, exist_ok=True)
   target, name = cef_rs_layout(find_distrib(work_dir), out_dir, tag)
-  zip_path = os.path.join(out_dir, name + '_windows_x86_64.zip')
+  zip_path = os.path.join(out_dir,
+                          name + args.package_suffix + '_windows_x86_64.zip')
   digest = zip_dir(target, zip_path)
   log('CEF_PATH folder: %s' % target)
   log('zip: %s (sha256 %s)' % (zip_path, digest))
