@@ -8,15 +8,18 @@ runs:
       shell: pwsh
       run: |
         $inc = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um"
-        if (-not (Test-Path $inc)) {
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        # vs_installer sometimes exits 1 on a fresh runner (another setup
+        # still running, a download error): retry a few times.
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
+        for ($try = 1; $try -le 4 -and -not (Test-Path $inc); $try++) {
+          if ($try -gt 1) { Start-Sleep -Seconds (30 * $try) }
           $vs = & $vswhere -latest -products * -property installationPath
-          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe"
           $p = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList @(
             'modify', '--installPath', "`"$vs`"",
             '--add', 'Microsoft.VisualStudio.Component.Windows11SDK.28000',
             '--quiet', '--norestart', '--nocache')
-          "::notice::vs_installer exit $($p.ExitCode)"
+          "::notice::vs_installer attempt $try exit $($p.ExitCode)"
         }
         if (-not (Test-Path $inc)) { "::error::Windows SDK 10.0.28000 not installed"; exit 1 }
         foreach ($arch in 'x64', 'x86') {
