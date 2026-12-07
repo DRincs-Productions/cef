@@ -351,10 +351,12 @@ bool ConvertPointFromWindow(views::View* view, gfx::Point* point) {
 }
 
 SkColor GetColor(const views::View* view, ui::ColorId id) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // Verify that our enum matches Chromium's values.
   static_assert(static_cast<int>(CEF_ChromeColorsEnd) ==
                     static_cast<int>(kChromeColorsEnd),
                 "Enum values in cef_color_id_t must match ChromeColorIds");
+#endif
 
   // |color_provider| will be nullptr if |view| has not yet been added to a
   // Widget.

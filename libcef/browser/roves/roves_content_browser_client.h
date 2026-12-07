@@ -89,7 +89,7 @@ class RovesContentBrowserClient : public content::ContentBrowserClient {
       bool is_for_network_service) override;
   bool HandleExternalProtocol(
       const GURL& url,
-      content::WebContents::Getter web_contents_getter,
+      base::RepeatingCallback<content::WebContents*()> web_contents_getter,
       content::FrameTreeNodeId frame_tree_node_id,
       content::NavigationUIData* navigation_data,
       bool is_primary_main_frame,
@@ -103,7 +103,7 @@ class RovesContentBrowserClient : public content::ContentBrowserClient {
       mojo::PendingRemote<network::mojom::URLLoaderFactory>* out_factory)
       override;
   bool HandleExternalProtocol(
-      content::WebContents::Getter web_contents_getter,
+      base::RepeatingCallback<content::WebContents*()> web_contents_getter,
       content::FrameTreeNodeId frame_tree_node_id,
       content::NavigationUIData* navigation_data,
       bool is_primary_main_frame,

@@ -9,6 +9,7 @@
 #include "cef/libcef/browser/prefs/pref_names.h"
 #include "cef/libcef/browser/prefs/pref_registrar.h"
 #if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/common/app_manager.h"
 #include "content/public/browser/content_browser_client.h"
 #include "content/public/common/content_client.h"
 #else
@@ -65,7 +66,8 @@ void RegisterProfilePrefs(PrefRegistrySimple* registry) {
 #if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 std::string GetAcceptLanguageList(content::BrowserContext* browser_context) {
   return ComputeAcceptLanguageFromPref(
-      content::GetContentClient()->browser()->GetAcceptLangs(browser_context));
+      CefAppManager::Get()->GetContentClient()->browser()->GetAcceptLangs(
+          browser_context));
 }
 #else
 std::string GetAcceptLanguageList(Profile* profile) {

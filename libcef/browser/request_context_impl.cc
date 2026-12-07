@@ -27,6 +27,7 @@
 #endif
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/prefs/pref_service.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/child_process_host.h"
 #include "content/public/browser/ssl_host_state_delegate.h"
