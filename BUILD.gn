@@ -1176,6 +1176,10 @@ source_set("libcef_static") {
       # Crash dump of a hung renderer (hang_monitor.cc): base and crash only.
       "//chrome/browser/hang_monitor",
     ]
+    if (is_linux) {
+      # System theme, fonts and cursor theme (GTK/Qt), as in content shell.
+      deps += [ "//ui/linux:linux_ui_factory" ]
+    }
   }
 
   if (enable_widevine) {

@@ -26,6 +26,12 @@
 #include "ui/views/layout/layout_provider.h"
 #include "ui/views/views_delegate.h"
 
+#if BUILDFLAG(IS_LINUX)
+#include "ui/base/cursor/cursor_factory.h"
+#include "ui/linux/linux_ui.h"
+#include "ui/linux/linux_ui_factory.h"
+#endif
+
 #if defined(USE_AURA)
 #include "ui/aura/env.h"
 #include "ui/views/buildflags.h"
@@ -92,6 +98,16 @@ void RovesBrowserMainParts::ToolkitInitialized() {
   views_delegate_ = std::make_unique<RovesViewsDelegate>();
   layout_provider_ = std::make_unique<views::LayoutProvider>();
 
+#if BUILDFLAG(IS_LINUX)
+  // As in content shell (shell_browser_main_parts.cc) and the former Alloy
+  // bootstrap: system theme, font settings and cursor theme from GTK/Qt.
+  // Null with multi-threaded-message-loop (see CefUiThread).
+  if (auto* linux_ui = ui::GetDefaultLinuxUi()) {
+    ui::LinuxUi::SetInstance(linux_ui);
+    ui::CursorFactory::GetInstance()->ObserveThemeChanges();
+  }
+#endif
+
   ui::ColorProviderManager::Get().AppendColorProviderInitializer(
       base::BindRepeating(color::AddComponentsColorMixers));
 }
@@ -150,6 +166,9 @@ int RovesBrowserMainParts::PreMainMessageLoopRun() {
 
 void RovesBrowserMainParts::PostMainMessageLoopRun() {
   global_request_context_ = nullptr;
+#if BUILDFLAG(IS_LINUX)
+  ui::LinuxUi::SetInstance(nullptr);
+#endif
 }
 
 void RovesBrowserMainParts::PostDestroyThreads() {
