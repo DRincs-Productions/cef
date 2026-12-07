@@ -11,6 +11,7 @@
 #include "base/path_service.h"
 #include "cef/libcef/browser/download_manager_delegate.h"
 #include "cef/libcef/browser/roves/roves_browser_main_parts.h"
+#include "cef/libcef/browser/roves/roves_permission_manager.h"
 #include "cef/libcef/browser/thread_util.h"
 #include "components/keyed_service/content/browser_context_dependency_manager.h"
 #include "components/keyed_service/core/simple_dependency_manager.h"
@@ -20,7 +21,6 @@
 #include "content/public/browser/render_process_host.h"
 #include "headless/lib/browser/headless_browser_context_options.h"
 #include "headless/lib/browser/headless_client_hints_controller_delegate.h"
-#include "headless/lib/browser/headless_permission_manager.h"
 #include "headless/lib/browser/headless_request_context_manager.h"
 
 RovesBrowserContext::RovesBrowserContext(
@@ -78,7 +78,7 @@ void RovesBrowserContext::Initialize() {
       std::make_unique<headless::HeadlessRequestContextManager>(
           options_.get(), cache_path_, main_parts->os_crypt_async());
 
-  permission_manager_ = std::make_unique<headless::HeadlessPermissionManager>();
+  permission_manager_ = std::make_unique<RovesPermissionManager>();
   hints_delegate_ =
       std::make_unique<headless::HeadlessClientHintsControllerDelegate>();
 }

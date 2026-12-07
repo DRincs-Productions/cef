@@ -1108,6 +1108,8 @@ source_set("libcef_static") {
     sources += [
       "libcef/browser/roves/roves_media_router.cc",
       "libcef/browser/roves/roves_media_router.h",
+      "libcef/browser/roves/roves_permission_manager.cc",
+      "libcef/browser/roves/roves_permission_manager.h",
       "libcef/browser/roves/roves_task_manager.cc",
       "libcef/browser/roves/roves_browser_context.cc",
       "libcef/browser/roves/roves_browser_context.h",

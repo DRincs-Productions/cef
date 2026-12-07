@@ -11,6 +11,7 @@
 #include "cef/libcef/browser/browser_context.h"
 #include "content/public/browser/browser_context.h"
 
+class RovesPermissionManager;
 class SimpleFactoryKey;
 
 namespace cef {
@@ -20,7 +21,6 @@ class DownloadManagerDelegate;
 namespace headless {
 class HeadlessBrowserContextOptions;
 class HeadlessClientHintsControllerDelegate;
-class HeadlessPermissionManager;
 class HeadlessRequestContextManager;
 }  // namespace headless
 
@@ -96,9 +96,8 @@ class RovesBrowserContext : public CefBrowserContext,
   std::unique_ptr<headless::HeadlessBrowserContextOptions> options_;
   std::unique_ptr<headless::HeadlessRequestContextManager>
       request_context_manager_;
-  // TODO(roves): forward permission requests to CefPermissionHandler
-  // (OnShowPermissionPrompt) instead of Headless' fixed policy.
-  std::unique_ptr<headless::HeadlessPermissionManager> permission_manager_;
+  // Forwards permission prompts to CefPermissionHandler.
+  std::unique_ptr<RovesPermissionManager> permission_manager_;
   std::unique_ptr<headless::HeadlessClientHintsControllerDelegate>
       hints_delegate_;
   // CEF's download delegate (CefDownloadHandler), created on first use.
