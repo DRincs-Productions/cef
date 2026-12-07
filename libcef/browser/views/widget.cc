@@ -59,6 +59,8 @@ CefWidget* CefWidget::GetForWidget(views::Widget* widget) {
       if (window_view->IsChromeStyle()) {
         return static_cast<ChromeBrowserWidget*>(widget);
       }
+#else
+      (void)window_view;
 #endif
       return static_cast<CefWidgetImpl*>(widget);
     }

@@ -16,6 +16,7 @@
 #include "cef/libcef/common/app_manager.h"
 #include "components/color/color_mixers.h"
 #include "components/constrained_window/constrained_window_views.h"
+#include "components/embedder_support/user_agent_utils.h"
 #include "components/os_crypt/async/browser/os_crypt_async.h"
 #include "content/public/browser/content_browser_client.h"
 #include "content/public/common/content_client.h"
@@ -148,7 +149,7 @@ int RovesBrowserMainParts::PreMainMessageLoopRun() {
       CefString(&cef_settings.accept_language_list).ToString();
   // embedder_support honours --user-agent and the CEF product switch.
   headless_options_.user_agent =
-      content::GetContentClient()->browser()->GetUserAgent();
+      embedder_support::GetUserAgent();
 
   CefRequestContextSettings settings;
   CefContext::Get()->PopulateGlobalRequestContextSettings(&settings);
