@@ -314,6 +314,14 @@ def GetRecommendedDefaultArgs():
       'enable_precompiled_headers': False,
   }
 
+  # Roves: never apply testing/variations/fieldtrial_testing_config.json. CEF
+  # disables it only in official builds; in our non-official package builds it
+  # turned on every Chromium test study, among them WinSboxNoFakeGdiInit, which
+  # makes user32.dll fail DLL_PROCESS_ATTACH in win32k-locked sandboxed
+  # processes (error 1114 when the bootstrap loads the client DLL). Every Roves
+  # build must behave like the published one.
+  result['disable_fieldtrial_testing_config'] = True
+
   # Roves: features a game player never uses. See ROVES_CHANGES.md in the
   # Roves Chromium fork for the measurements behind each entry.
   if platform == 'windows':
