@@ -16,7 +16,7 @@ name: Roves CEF package (Windows x64, sharded)
 
 on:
   push:
-    branches: [roves/package, roves/package-content]
+    branches: [roves/package, roves/package-content, roves/package-relink]
   workflow_dispatch:
     inputs:
       objects-run-id:
@@ -35,12 +35,14 @@ concurrency:
 env:
   GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || '' }}
   VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || 'chrome' }}
-  OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
+  # TEMPORARY (branch roves/package-relink only): relink the objects of run
+  # 48025661523 to get libcef.dll with its PDB.
+  OBJECTS_RUN_ID: ${{ inputs.objects-run-id || '48025661523' }}
 
 jobs:
   compile:
     name: package shard ${{ matrix.shard }}/20
-    if: ${{ inputs.objects-run-id == '' }}
+    if: ${{ (inputs.objects-run-id || '48025661523') == '' }}
     runs-on: windows-2025
     timeout-minutes: 355
     strategy:
@@ -70,7 +72,7 @@ jobs:
 
   link:
     needs: compile
-    if: ${{ !cancelled() && (needs.compile.result == 'success' || inputs.objects-run-id != '') }}
+    if: ${{ !cancelled() && (needs.compile.result == 'success' || (inputs.objects-run-id || '48025661523') != '') }}
     runs-on: windows-2025
     timeout-minutes: 355
     outputs:
