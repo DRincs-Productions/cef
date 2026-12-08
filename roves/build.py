@@ -565,6 +565,10 @@ def run_package_link(work_dir, prebuilt, force_clean):
     shutil.copy2(os.path.join(prebuilt, relative), target)
   use_prebuilt_objects(out_dir, objects)
   ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  # lld-link appends the _LINK_ environment variable to its command line:
+  # report every undefined symbol, not only the first 20, since a GN arg that
+  # compiles may still leave callers without definitions.
+  env = dict(env, _LINK_='/errorlimit:0')
   run_ninja_reporting([ninja, '-C', out_dir] + list(PACKAGE_TARGETS), src, env)
   log('linked in %.1f minutes' % ((time.monotonic() - start) / 60))
 

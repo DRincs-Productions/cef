@@ -325,11 +325,12 @@ def GetRecommendedDefaultArgs():
   # enable_browser_speech_service stays on: chrome_browser_interface_binders.cc
   # needs its factory for Live Caption (#error otherwise).
 
-  # Local network device discovery (mDNS, chrome/browser/local_discovery) and
-  # media remoting to Cast receivers (media/remoting).
+  # Local network device discovery (mDNS, chrome/browser/local_discovery).
+  # enable_media_remoting stays on: chrome/browser/media (Cast mirroring, the
+  # desktop media router) calls CastRemotingConnector without a guard, so
+  # libcef does not link without it (first sharded package link).
   result['enable_service_discovery'] = False
   result['enable_mdns'] = False
-  result['enable_media_remoting'] = False
 
   # Paint preview captures (components/paint_preview).
   result['enable_paint_preview'] = False
@@ -337,10 +338,11 @@ def GetRecommendedDefaultArgs():
   # RAR archive scanning for Safe Browsing downloads (third_party/unrar).
   result['safe_browsing_use_unrar'] = False
 
-  # Google account sign-in cookie binding and browser session restore
-  # (chrome/browser/signin/bound_session_credentials, chrome/browser/sessions).
-  result['enable_bound_session_credentials'] = False
-  result['enable_session_service'] = False
+  # enable_bound_session_credentials and enable_session_service stay on: they
+  # compile when off, but GlobalFeatures, ProfileImpl, the tab strip, startup
+  # and lifetime code in chrome/browser call into them without a guard, so
+  # libcef does not link (first sharded package link). Upstream turns them
+  # off only on Android.
 
   # Browser-only internals and test tooling: hosted apps, page content
   # extractors, the contextual tasks composebox and memory coordinator WebUI,
