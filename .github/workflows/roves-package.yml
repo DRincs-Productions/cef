@@ -4,8 +4,9 @@
 # compiled in shards (roves/build.py --package-shard I/N) and uploaded; one
 # more job restores them, links, runs make_distrib.py and zips the result in
 # the cef-rs layout. Release build without ThinLTO/PGO (is_official_build is
-# false). The zip is attached to a draft GitHub Release for testing in the
-# Roves player; publishing a draft stays a manual decision.
+# false). The zip is attached to a public pre-release (never "latest") so the
+# Roves player CI can download it for testing; the PDBs with function names
+# (symbol_level=0 still links with /DEBUG) are a separate artifact.
 # Started by pushing roves/package (Chrome bootstrap) or roves/package-content
 # (content-only bootstrap, roves_content_bootstrap=true), or by hand.
 # By hand, objects-run-id skips the compile jobs and links the objects of an
@@ -95,6 +96,15 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: roves-cef-${{ env.VARIANT }}-windows-x86_64-pdb
+          path: |
+            ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/libcef.dll.pdb
+            ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/chrome_elf.dll.pdb
+            ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/bootstrap.exe.pdb
+          if-no-files-found: warn
+          retention-days: 14
 
   release:
     needs: link
@@ -107,7 +117,7 @@ jobs:
         with:
           name: roves-cef-${{ env.VARIANT }}-windows-x86_64
           path: dist
-      - name: Create a draft release with the zip
+      - name: Create a pre-release with the zip
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ needs.link.outputs.name }}
@@ -116,7 +126,7 @@ jobs:
           zip="$(ls dist/*.zip)"
           sha256sum "$zip" | sed 's#dist/##' > dist/SHA256SUMS.txt
           gh release create "$tag" "$zip" dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "$NAME ($VARIANT, test build $GITHUB_RUN_NUMBER)" \
-            --notes "Roves CEF minimal distribution for Windows x64, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO/PGO, from $GITHUB_SHA (run $GITHUB_RUN_ID). Draft for testing in the Roves player; not published."
-          echo "::notice::draft release $tag with $(basename "$zip")"
+            --notes "Roves CEF minimal distribution for Windows x64, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO/PGO, from $GITHUB_SHA (run $GITHUB_RUN_ID). Pre-release for testing in the Roves player."
+          echo "::notice::pre-release $tag with $(basename "$zip")"
