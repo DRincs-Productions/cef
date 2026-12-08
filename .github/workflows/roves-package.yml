@@ -8,14 +8,23 @@
 # Roves player; publishing a draft stays a manual decision.
 # Started by pushing roves/package (Chrome bootstrap) or roves/package-content
 # (content-only bootstrap, roves_content_bootstrap=true), or by hand.
+# By hand, objects-run-id skips the compile jobs and links the objects of an
+# earlier run (kept 3 days): the same source and GN args, a fix to the link or
+# packaging step only.
 name: Roves CEF package (Windows x64, sharded)
 
 on:
   push:
     branches: [roves/package, roves/package-content]
   workflow_dispatch:
+    inputs:
+      objects-run-id:
+        description: Link the objects of this earlier run instead of compiling
+        required: false
+        default: ''
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -25,10 +34,12 @@ concurrency:
 env:
   GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || '' }}
   VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || 'chrome' }}
+  OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
 
 jobs:
   compile:
     name: package shard ${{ matrix.shard }}/20
+    if: ${{ inputs.objects-run-id == '' }}
     runs-on: windows-2025
     timeout-minutes: 355
     strategy:
@@ -58,6 +69,7 @@ jobs:
 
   link:
     needs: compile
+    if: ${{ !cancelled() && (needs.compile.result == 'success' || inputs.objects-run-id != '') }}
     runs-on: windows-2025
     timeout-minutes: 355
     outputs:
@@ -70,6 +82,8 @@ jobs:
           pattern: package-objects-*
           merge-multiple: true
           path: ${{ env.ROVES_CEF_WORK_DIR }}-objects
+          run-id: ${{ env.OBJECTS_RUN_ID || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Link and make the distribution
         id: build
         shell: pwsh
@@ -84,6 +98,7 @@ jobs:
 
   release:
     needs: link
+    if: ${{ !cancelled() && needs.link.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

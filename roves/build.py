@@ -336,8 +336,10 @@ def cef_rs_layout(distrib_dir, out_dir, tag):
     (shutil.copytree if os.path.isdir(src) else shutil.copy2)(
         src, os.path.join(target, name))
 
-  # cef_binary_<cef version>+g<hash>+chromium-<version>_windows64_minimal
-  m = re.match(r'cef_binary_(\d+\.\d+\.\d+)\+[^+]+\+chromium-([\d.]+)_',
+  # cef_binary_<cef version>+g<hash>+chromium-<version>_windows64_minimal; the
+  # CEF version comes from the branch, e.g. 154.0.80-package.3679 on a CI
+  # branch, so it is matched loosely (only the Chromium version is used).
+  m = re.match(r'cef_binary_([^+]+)\+[^+]+\+chromium-([\d.]+)_',
                os.path.basename(distrib_dir))
   if not m:
     sys.exit('unexpected distribution name: %s' % distrib_dir)
