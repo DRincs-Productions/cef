@@ -36,18 +36,18 @@ jobs:
       matrix:
         shard: ${{ fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]') }}
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/roves-windows-setup
       - name: Compile a shard of the distribution objects
         shell: pwsh
         run: python roves/build.py --package-shard ${{ matrix.shard }}/20 --package-objects-out package-objects
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: package-objects-${{ matrix.shard }}
           path: package-objects/
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: package-ninja-log-${{ matrix.shard }}
@@ -63,9 +63,9 @@ jobs:
     outputs:
       name: ${{ steps.build.outputs.name }}
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/roves-windows-setup
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: package-objects-*
           merge-multiple: true
@@ -74,7 +74,7 @@ jobs:
         id: build
         shell: pwsh
         run: python roves/build.py --package-objects "${{ env.ROVES_CEF_WORK_DIR }}-objects" --package-suffix "_${{ env.VARIANT }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: roves-cef-${{ env.VARIANT }}-windows-x86_64
           path: ${{ steps.build.outputs.zip }}
@@ -88,7 +88,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: roves-cef-${{ env.VARIANT }}-windows-x86_64
           path: dist

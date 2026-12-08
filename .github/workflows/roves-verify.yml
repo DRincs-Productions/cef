@@ -31,7 +31,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]') }}
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Report the runner
         shell: pwsh
@@ -56,7 +56,7 @@ jobs:
         if: github.ref_name == 'roves/bootstrap-reference'
         shell: pwsh
         run: python roves/build.py --bootstrap-reference headless-objects --headless-shard ${{ matrix.shard }}/16
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: github.ref_name == 'roves/bootstrap-reference'
         with:
           name: headless-objects-${{ matrix.shard }}
@@ -71,7 +71,7 @@ jobs:
 
       # Ninja's per-step timings, to split future shards by measured cost
       # rather than by object count. Uploaded even on failure or timeout.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: ninja-log-${{ matrix.shard }}
@@ -93,9 +93,9 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/roves-windows-setup
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: headless-objects-*
           merge-multiple: true
@@ -103,7 +103,7 @@ jobs:
       - name: Link and stage Headless
         shell: pwsh
         run: python roves/build.py --bootstrap-reference headless-reference --headless-objects headless-objects
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: headless-reference
           path: headless-reference/
@@ -116,8 +116,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4.2.2
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: headless-reference
           path: headless-reference
