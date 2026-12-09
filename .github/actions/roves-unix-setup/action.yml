@@ -1,0 +1,25 @@
+name: Set up Roves Linux or macOS build
+description: Free disk space, select a build folder and report the toolchain
+runs:
+  using: composite
+  steps:
+    - name: Linux - free disk space and pick /mnt
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        # A Chromium checkout without history and its build need far more than
+        # the ~20 GB free on /; drop the preinstalled SDKs we do not use and
+        # build on the larger /mnt disk.
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+        sudo mkdir -p /mnt/cef
+        sudo chown "$(id -u):$(id -g)" /mnt/cef
+        echo "ROVES_CEF_WORK_DIR=/mnt/cef" >> "$GITHUB_ENV"
+        df -h / /mnt | sed 's/^/::notice::/'
+    - name: macOS - pick the build folder
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        mkdir -p "$HOME/cef"
+        echo "ROVES_CEF_WORK_DIR=$HOME/cef" >> "$GITHUB_ENV"
+        echo "::notice::$(df -h "$HOME" | tail -1)"
+        echo "::notice::$(xcodebuild -version | tr '\n' ' ') sdk $(xcrun --show-sdk-version) cores $(sysctl -n hw.ncpu) ram $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"

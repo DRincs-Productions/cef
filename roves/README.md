@@ -77,15 +77,22 @@ their dependencies, for local checks.
 `.github/workflows/roves-package.yml` makes the cef-rs zip (the folder to
 extract into `CEF_PATH`) on GitHub-hosted runners in two passes. Twenty jobs
 run `--package-shard I/20`: each compiles one range of the object files of
-the minimal distribution (`ninja -t inputs cefsimple bootstrap bootstrapc`)
+the minimal distribution (`ninja -t inputs` of `PACKAGE_TARGETS`, e.g.
+`cefsimple bootstrap bootstrapc` on Windows)
 and uploads them. One more job runs `--package-objects DIR`: it restores
 every object, removes their compile edges from the Ninja files, builds the
 rest (Rust crates, resources, the V8 context snapshot, links), runs
 `make_distrib.py --minimal` and zips the cef-rs layout. A last job attaches
-the zip and `SHA256SUMS.txt` to a draft GitHub Release
-(`roves-package-<variant>-<run>`); publishing it is a manual decision.
+the archive and `SHA256SUMS.txt` to a public pre-release
+(`roves-package-<variant>-<platform>-<run>`, never "latest").
 Push `roves/package` for the Chrome bootstrap or `roves/package-content` for
-`roves_content_bootstrap=true`.
+`roves_content_bootstrap=true` (Windows), push `roves/package-linux` or
+`roves/package-macos`, or start it by hand with the `platform` input: `windows` (windows-2025, zip of `cef_windows_x86_64`),
+`linux` (ubuntu-24.04, builds on `/mnt`, tar.gz of `cef_linux_x86_64`, adds
+`chrome_sandbox`) or `macos` (macos-26 arm64, tar.gz of `cef_macos_aarch64`;
+make_distrib copies the framework out of `cefclient.app`, so that is the
+target there). Linux and macOS archives are tar.gz to keep file modes and the
+framework symlinks.
 
 The build is a release build without ThinLTO and PGO (`is_official_build`
 false, `dcheck_always_on=false`, `symbol_level=0`), so the final link only

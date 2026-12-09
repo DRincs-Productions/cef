@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Build the Roves CEF distribution for Windows x64.
+"""Build the Roves CEF distribution (Windows x64, Linux x64, macOS arm64).
 
 Wraps tools/automate/automate-git.py with the options Roves needs:
 
 - CEF from the Roves fork, at the commit this script is run from;
 - Chromium from the Roves fork, at the tag in CHROMIUM_BUILD_COMPATIBILITY.txt,
   without git history;
-- Release x64 only, `cefsimple` as the build target (no cefclient, no tests),
-  minimal distribution only, no docs;
+- Release only, for the host: x64 on Windows and Linux, arm64 on macOS;
+  `cefsimple` as the build target (`cefclient` on macOS, whose framework
+  make_distrib copies from that app), minimal distribution only, no docs;
 - fewer debug symbols to keep link memory and disk use down.
 
 The result is a folder laid out the way cef-rs (cef-dll-sys) expects for
-CEF_PATH, plus a zip of it, in <work-dir>/out.
+CEF_PATH, plus an archive of it (zip on Windows, tar.gz elsewhere, which keeps
+file modes and symlinks), in <work-dir>/out.
 
 Usage (from the CEF checkout): python roves/build.py [--work-dir D:\\cef-build]
 See roves/README.md for the machine requirements.
@@ -26,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -35,7 +38,27 @@ CEF_URL = 'https://github.com/DRincs-Productions/cef.git'
 CHROMIUM_URL = 'https://github.com/DRincs-Productions/chromium.git'
 CEF_BRANCH = '8037'
 WINDOWS_SDK = '10.0.28000.0'
-CEF_RS_DIR = 'cef_windows_x86_64'
+
+# The host platform: Roves builds natively (no cross-compiling).
+PLATFORM = {'win32': 'windows', 'linux': 'linux', 'darwin': 'mac'}.get(sys.platform)
+IS_WIN = PLATFORM == 'windows'
+ARCH = 'arm64' if PLATFORM == 'mac' else 'x64'
+OUT_CONFIG = 'Release_GN_' + ARCH
+EXE = '.exe' if IS_WIN else ''
+# Object files as `ninja -t inputs` lists them.
+OBJ_EXT = '.obj' if IS_WIN else '.o'
+# cef-rs folder names (download-cef OsAndArch), make_distrib folder suffixes.
+CEF_RS_DIR = {
+    'windows': 'cef_windows_x86_64',
+    'linux': 'cef_linux_x86_64',
+    'mac': 'cef_macos_aarch64',
+}.get(PLATFORM)
+DISTRIB_SUFFIX = {
+    'windows': '_windows64_minimal',
+    'linux': '_linux64_minimal',
+    'mac': '_macosarm64_minimal',
+}.get(PLATFORM)
+GN_HOST_DIR = {'windows': 'win', 'linux': 'linux64', 'mac': 'mac'}.get(PLATFORM)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -106,12 +129,16 @@ def build_env(official, symbols=True):
   env['GN_DEFINES'] = gn_defines(official, symbols)
   # automate-git creates its own .gclient; keep it from prompting.
   env.setdefault('GCLIENT_SUPPRESS_GIT_VERSION_WARNING', '1')
-  if 'vs2026_install' not in env and 'vs2022_install' not in env:
-    vs = find_vs2026()
-    if vs:
-      env['vs2026_install'] = vs
-  log('vs2026_install=%s vs2022_install=%s' %
-      (env.get('vs2026_install'), env.get('vs2022_install')))
+  # Only the Release configuration of the host CPU (gn_args.py would also
+  # generate Debug and, on Windows, x86).
+  env['GN_OUT_CONFIGS'] = OUT_CONFIG
+  if IS_WIN:
+    if 'vs2026_install' not in env and 'vs2022_install' not in env:
+      vs = find_vs2026()
+      if vs:
+        env['vs2026_install'] = vs
+    log('vs2026_install=%s vs2022_install=%s' %
+        (env.get('vs2026_install'), env.get('vs2022_install')))
   log('GN_DEFINES=%s' % env['GN_DEFINES'])
   return env
 
@@ -127,7 +154,7 @@ def automate_cmd(work_dir, force_clean):
       '--checkout=%s' % git('rev-parse', 'HEAD'),
       '--chromium-url=%s' % CHROMIUM_URL,
       '--no-chromium-history',
-      '--x64-build',
+      '--%s-build' % ARCH,
       '--no-debug-build',
   ]
   if force_clean:
@@ -191,8 +218,9 @@ def run_verify(work_dir, targets, force_clean):
   """
   src, env = prepare_verify(work_dir, force_clean)
   ninja = [
-      os.path.join(work_dir, 'depot_tools', 'autoninja.bat'), '-C',
-      os.path.join('out', 'Release_GN_x64')
+      os.path.join(work_dir, 'depot_tools',
+                   'autoninja' + ('.bat' if IS_WIN else '')), '-C',
+      os.path.join('out', OUT_CONFIG)
   ] + targets
   log(' '.join(ninja))
   subprocess.check_call(ninja, cwd=src, env=env)
@@ -261,7 +289,7 @@ def run_verify_shard(work_dir, index, count, force_clean):
   compile every object of libcef; only the final link is not checked.
   """
   src, env = prepare_verify(work_dir, force_clean)
-  out = os.path.join(src, 'out', 'Release_GN_x64')
+  out = os.path.join(src, 'out', OUT_CONFIG)
   objects = ninja_object_inputs(src, out, env, 'libcef')
   mine = shard_objects(objects, index, count)
   log('libcef objects: %d; shard %d/%d: %d' % (len(objects), index, count,
@@ -271,18 +299,18 @@ def run_verify_shard(work_dir, index, count, force_clean):
 
 
 def ninja_object_inputs(src, out, env, *targets):
-  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja' + EXE)
   inputs = subprocess.check_output([ninja_exe, '-C', out, '-t', 'inputs'] +
                                    list(targets),
                                    cwd=src,
                                    env=env,
                                    text=True)
   return sorted({line.strip().removeprefix('./') for line in inputs.splitlines()
-                 if line.strip().endswith('.obj')})
+                 if line.strip().endswith(OBJ_EXT)})
 
 
 def compile_object_targets(src, out, env, objects):
-  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  ninja_exe = os.path.join(src, 'third_party', 'ninja', 'ninja' + EXE)
   # Ninja escapes '$', ' ' and ':' in paths with '$'.
   escaped = [
       '    ' + o.replace('$', '$$').replace(' ', '$ ').replace(':', '$:')
@@ -293,9 +321,11 @@ def compile_object_targets(src, out, env, objects):
     f.write('build roves_shard: phony $\n')
     f.write(' $\n'.join(escaped))
     f.write('\n')
+  cores = os.cpu_count() or 2
   ninja = [
       ninja_exe, '-C', out, '-f', 'roves_shard.ninja',
-      '-j', str((os.cpu_count() or 2) + 2),
+      # macOS runners have 7 GB for 3 cores: no extra jobs there.
+      '-j', str(cores if PLATFORM == 'mac' else cores + 2),
       # Keep going after a failed object, so that one run reports every
       # compile error of the shard instead of only the first.
       '-k', '0', 'roves_shard'
@@ -309,12 +339,12 @@ def find_distrib(work_dir):
   dirs = [
       os.path.join(distrib, d)
       for d in os.listdir(distrib)
-      if d.startswith('cef_binary_') and d.endswith('_windows64_minimal') and
+      if d.startswith('cef_binary_') and d.endswith(DISTRIB_SUFFIX) and
       os.path.isdir(os.path.join(distrib, d))
   ]
   if len(dirs) != 1:
-    sys.exit('expected one *_windows64_minimal folder in %s, found %s' %
-             (distrib, dirs))
+    sys.exit('expected one *%s folder in %s, found %s' %
+             (DISTRIB_SUFFIX, distrib, dirs))
   return dirs[0]
 
 
@@ -325,8 +355,10 @@ def cef_rs_layout(distrib_dir, out_dir, tag):
   target = os.path.join(out_dir, CEF_RS_DIR)
   if os.path.exists(target):
     shutil.rmtree(target)
-  shutil.copytree(os.path.join(distrib_dir, 'Release'), target)
-  for name in os.listdir(os.path.join(distrib_dir, 'Resources')):
+  shutil.copytree(os.path.join(distrib_dir, 'Release'), target, symlinks=True)
+  # Like download-cef, the resources stay inside the framework on macOS.
+  resources = os.path.join(distrib_dir, 'Resources')
+  for name in (os.listdir(resources) if PLATFORM != 'mac' else []):
     src = os.path.join(distrib_dir, 'Resources', name)
     dst = os.path.join(target, name)
     (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, dst)
@@ -336,7 +368,7 @@ def cef_rs_layout(distrib_dir, out_dir, tag):
     (shutil.copytree if os.path.isdir(src) else shutil.copy2)(
         src, os.path.join(target, name))
 
-  # cef_binary_<cef version>+g<hash>+chromium-<version>_windows64_minimal; the
+  # cef_binary_<cef version>+g<hash>+chromium-<version>_<platform>_minimal; the
   # CEF version comes from the branch, e.g. 154.0.80-package.3679 on a CI
   # branch, so it is matched loosely (only the Chromium version is used).
   m = re.match(r'cef_binary_([^+]+)\+[^+]+\+chromium-([\d.]+)_',
@@ -354,14 +386,20 @@ def cef_rs_layout(distrib_dir, out_dir, tag):
   return target, name
 
 
-def zip_dir(folder, zip_path):
-  with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
-    for dp, _, files in os.walk(folder):
-      for f in files:
-        full = os.path.join(dp, f)
-        z.write(full, os.path.relpath(full, os.path.dirname(folder)))
+def archive_dir(folder, path):
+  """Zip on Windows; tar.gz elsewhere, which keeps the executable bits and the
+  framework symlinks that zipfile would lose."""
+  if path.endswith('.zip'):
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+      for dp, _, files in os.walk(folder):
+        for f in files:
+          full = os.path.join(dp, f)
+          z.write(full, os.path.relpath(full, os.path.dirname(folder)))
+  else:
+    with tarfile.open(path, 'w:gz') as t:
+      t.add(folder, os.path.basename(folder))
   h = hashlib.sha256()
-  with open(zip_path, 'rb') as f:
+  with open(path, 'rb') as f:
     for chunk in iter(lambda: f.read(1 << 20), b''):
       h.update(chunk)
   return h.hexdigest()
@@ -416,7 +454,7 @@ localStorage.setItem('roves-smoke', 'storage-restored');
 
 def package_bootstrap_reference(src, out_dir, destination, env):
   """Stage the executable and its GN-declared runtime dependencies."""
-  gn = os.path.join(src, 'buildtools', 'win', 'gn.exe')
+  gn = os.path.join(src, 'buildtools', GN_HOST_DIR, 'gn' + EXE)
   output = subprocess.check_output(
       [gn, 'desc', out_dir, '//headless:headless_shell', 'runtime_deps'],
       cwd=src, env=env, text=True)
@@ -485,7 +523,7 @@ def run_bootstrap_reference(work_dir, destination, force_clean,
   """Build and stage Chromium's standalone Windows embedder."""
   start = time.monotonic()
   src, env = prepare_verify(work_dir, force_clean)
-  out_dir = os.path.join(src, 'out', 'Release_GN_x64')
+  out_dir = os.path.join(src, 'out', OUT_CONFIG)
   check_browser_graph(out_dir, '//headless:headless_shell', src=src, env=env)
   if shard or prebuilt:
     objects = ninja_object_inputs(src, out_dir, env, 'headless_shell')
@@ -503,7 +541,7 @@ def run_bootstrap_reference(work_dir, destination, force_clean,
     stage_objects(out_dir, destination, selected)
     return
 
-  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
+  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja' + EXE)
   command = [ninja, '-C', out_dir]
   if prebuilt:
     for relative in objects:
@@ -521,9 +559,15 @@ def run_bootstrap_reference(work_dir, destination, force_clean,
 
 
 # Ninja targets of the minimal distribution (make_distrib.py --minimal): libcef
-# with its runtime files, and the bootstrap executables. cefsimple is the
-# target automate-git.py builds; it pulls in libcef and its data.
-PACKAGE_TARGETS = ('cefsimple', 'bootstrap', 'bootstrapc')
+# with its runtime files, and on Windows the bootstrap executables. cefsimple is
+# the target automate-git.py builds; it pulls in libcef and its data. On macOS
+# make_distrib copies the framework out of cefclient.app; on Linux it also
+# ships chrome-sandbox.
+PACKAGE_TARGETS = {
+    'windows': ('cefsimple', 'bootstrap', 'bootstrapc'),
+    'linux': ('cefsimple', 'chrome_sandbox'),
+    'mac': ('cefclient',),
+}.get(PLATFORM, ())
 
 
 def package_objects(src, out_dir, env):
@@ -539,7 +583,7 @@ def run_package_shard(work_dir, index, count, destination, force_clean):
   """Compile shard `index` of `count` of the distribution's object files and
   copy them to `destination`, for run_package_link on another runner."""
   src, env = prepare_verify(work_dir, force_clean, package=True)
-  out_dir = os.path.join(src, 'out', 'Release_GN_x64')
+  out_dir = os.path.join(src, 'out', OUT_CONFIG)
   objects = package_objects(src, out_dir, env)
   mine = shard_objects(objects, index, count)
   log('distribution objects: %d; shard %d/%d: %d' % (len(objects), index,
@@ -555,7 +599,7 @@ def run_package_link(work_dir, prebuilt, force_clean):
   V8 context snapshot and the links."""
   start = time.monotonic()
   src, env = prepare_verify(work_dir, force_clean, package=True)
-  out_dir = os.path.join(src, 'out', 'Release_GN_x64')
+  out_dir = os.path.join(src, 'out', OUT_CONFIG)
   objects = package_objects(src, out_dir, env)
   missing = [o for o in objects if not os.path.isfile(os.path.join(prebuilt, o))]
   if missing:
@@ -566,11 +610,12 @@ def run_package_link(work_dir, prebuilt, force_clean):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copy2(os.path.join(prebuilt, relative), target)
   use_prebuilt_objects(out_dir, objects)
-  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja.exe')
-  # lld-link appends the _LINK_ environment variable to its command line:
-  # report every undefined symbol, not only the first 20, since a GN arg that
-  # compiles may still leave callers without definitions.
-  env = dict(env, _LINK_='/errorlimit:0')
+  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja' + EXE)
+  if IS_WIN:
+    # lld-link appends the _LINK_ environment variable to its command line:
+    # report every undefined symbol, not only the first 20, since a GN arg
+    # that compiles may still leave callers without definitions.
+    env = dict(env, _LINK_='/errorlimit:0')
   run_ninja_reporting([ninja, '-C', out_dir] + list(PACKAGE_TARGETS), src, env)
   log('linked in %.1f minutes' % ((time.monotonic() - start) / 60))
 
@@ -579,7 +624,7 @@ def run_package_link(work_dir, prebuilt, force_clean):
     shutil.rmtree(distrib)
   subprocess.check_call([
       sys.executable, 'make_distrib.py', '--output-dir=%s' % distrib,
-      '--allow-partial', '--ninja-build', '--x64-build', '--minimal',
+      '--allow-partial', '--ninja-build', '--%s-build' % ARCH, '--minimal',
       '--no-docs', '--no-archive', '--no-symbols'
   ], cwd=os.path.join(src, 'cef', 'tools'), env=env)
 
@@ -587,7 +632,7 @@ def run_package_link(work_dir, prebuilt, force_clean):
 def check_browser_graph(out_dir, target, src=None, env=None):
   """Fail if a generated target builds any part of //chrome/browser."""
   src = src or os.path.dirname(ROOT)
-  gn = os.path.join(src, 'buildtools', 'win', 'gn.exe')
+  gn = os.path.join(src, 'buildtools', GN_HOST_DIR, 'gn' + EXE)
   output = subprocess.check_output(
       [gn, 'desc', os.path.abspath(out_dir), target, 'deps', '--all'],
       cwd=src, env=env if env is not None else build_env(official=False),
@@ -656,8 +701,8 @@ def main():
                       help='Smoke-test an already built Headless executable.')
   args = parser.parse_args()
 
-  if sys.platform != 'win32':
-    sys.exit('This script builds the Windows distribution only.')
+  if PLATFORM is None:
+    sys.exit('Unsupported platform: %s' % sys.platform)
   if args.check_browser_graph:
     check_browser_graph(args.check_browser_graph, args.graph_target)
     return
@@ -665,7 +710,8 @@ def main():
     smoke_headless(os.path.abspath(args.smoke_bootstrap_reference))
     log('Headless reference passed the smoke test')
     return
-  check_windows_sdk()
+  if IS_WIN:
+    check_windows_sdk()
   work_dir = os.path.abspath(args.work_dir)
   os.makedirs(work_dir, exist_ok=True)
   tag = chromium_tag()
@@ -715,9 +761,10 @@ def main():
   out_dir = os.path.join(work_dir, 'out')
   os.makedirs(out_dir, exist_ok=True)
   target, name = cef_rs_layout(find_distrib(work_dir), out_dir, tag)
-  zip_path = os.path.join(out_dir,
-                          name + args.package_suffix + '_windows_x86_64.zip')
-  digest = zip_dir(target, zip_path)
+  zip_path = os.path.join(
+      out_dir, name + args.package_suffix + CEF_RS_DIR[len('cef'):] +
+      ('.zip' if IS_WIN else '.tar.gz'))
+  digest = archive_dir(target, zip_path)
   log('CEF_PATH folder: %s' % target)
   log('zip: %s (sha256 %s)' % (zip_path, digest))
   github_output = os.environ.get('GITHUB_OUTPUT')
