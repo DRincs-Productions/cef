@@ -11,8 +11,9 @@ runs:
         # the ~20 GB free on /; drop the preinstalled SDKs we do not use and
         # build on the larger /mnt disk.
         sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
-        sudo mkdir -p /mnt/cef
-        sudo chown "$(id -u):$(id -g)" /mnt/cef
+        # The link job restores the shards' objects next to it, in <dir>-objects.
+        sudo mkdir -p /mnt/cef /mnt/cef-objects
+        sudo chown "$(id -u):$(id -g)" /mnt/cef /mnt/cef-objects
         echo "ROVES_CEF_WORK_DIR=/mnt/cef" >> "$GITHUB_ENV"
         df -h / /mnt | sed 's/^/::notice::/'
     - name: macOS - pick the build folder
