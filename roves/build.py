@@ -119,6 +119,11 @@ def gn_defines(official, symbols=True):
       'blink_symbol_level=0',
       'v8_symbol_level=0',
   ]
+  if PLATFORM == 'linux':
+    # CEF's recommended args turn the sysroot off for local builds; release
+    # builds use Chromium's Debian sysroot, so they run on older distributions
+    # and need no -dev packages on the runner.
+    defines.append('use_sysroot=true')
   extra = os.environ.get('GN_DEFINES', '').strip()
   return ' '.join(defines + ([extra] if extra else []))
 
@@ -201,6 +206,13 @@ def prepare_verify(work_dir, force_clean, package=False):
 
   src = os.path.join(work_dir, 'chromium', 'src')
   env['PATH'] = os.path.join(work_dir, 'depot_tools') + os.pathsep + env['PATH']
+  if PLATFORM == 'linux':
+    # gn_args.py only generates configurations for installed sysroots.
+    subprocess.check_call([
+        sys.executable,
+        os.path.join('build', 'linux', 'sysroot_scripts', 'install-sysroot.py'),
+        '--arch=x64'
+    ], cwd=src, env=env)
   # Applies the CEF patches and runs gn gen for every CEF config.
   subprocess.check_call(
       [sys.executable, os.path.join('tools', 'gclient_hook.py')],
