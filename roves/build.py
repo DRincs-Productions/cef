@@ -617,6 +617,35 @@ def run_package_shard(work_dir, index, count, destination, force_clean):
   stage_objects(out_dir, destination, mine)
 
 
+def explain_missing_inputs(src, out_dir, env):
+  ninja = os.path.join(src, 'third_party', 'ninja', 'ninja' + EXE)
+  gn = os.path.join(src, 'buildtools', GN_HOST_DIR, 'gn' + EXE)
+  dry = subprocess.run([ninja, '-C', out_dir, '-n'] + list(PACKAGE_TARGETS),
+                       cwd=src, env=env, capture_output=True, text=True,
+                       errors='replace')
+  m = re.search(r"'([^']+)', needed by '([^']+)', missing", dry.stdout +
+                dry.stderr)
+  if not m:
+    return
+  # The BUILD.gn closest to the missing file names the target (directory
+  # label) that copies or reads it; ask gn how each package target reaches it.
+  path = os.path.relpath(os.path.normpath(os.path.join(out_dir, m.group(1))),
+                         src)
+  path = os.path.dirname(path)
+  while path and not os.path.isfile(os.path.join(src, path, 'BUILD.gn')):
+    path = os.path.dirname(path)
+  directory = '//' + path.replace('\\', '/')
+  for target in PACKAGE_TARGETS:
+    for label in ('//cef:%s' % target, '//sandbox/linux:%s' % target):
+      out = subprocess.run([gn, 'path', out_dir, label, directory],
+                           cwd=src, env=env, capture_output=True, text=True,
+                           errors='replace')
+      if out.stdout.strip():
+        print('::error::%s reaches %s (missing %s):%%0A%s' %
+              (label, directory, m.group(1),
+               '%0A'.join(out.stdout.strip().splitlines()[:40])))
+
+
 def run_package_link(work_dir, prebuilt, force_clean):
   """Link the distribution from the shards' objects and make the minimal
   binary distribution (make_distrib.py), without archive or docs. Only the
@@ -641,7 +670,15 @@ def run_package_link(work_dir, prebuilt, force_clean):
     # report every undefined symbol, not only the first 20, since a GN arg
     # that compiles may still leave callers without definitions.
     env = dict(env, _LINK_='/errorlimit:0')
-  run_ninja_reporting([ninja, '-C', out_dir] + list(PACKAGE_TARGETS), src, env)
+  try:
+    run_ninja_reporting([ninja, '-C', out_dir] + list(PACKAGE_TARGETS), src,
+                        env)
+  except subprocess.CalledProcessError:
+    # A missing source file usually comes from a dependency the Roves DEPS
+    # changes did not expect: print how each package target reaches the
+    # first missing one.
+    explain_missing_inputs(src, out_dir, env)
+    raise
   log('linked in %.1f minutes' % ((time.monotonic() - start) / 60))
 
   distrib = os.path.join(src, 'cef', 'binary_distrib')
