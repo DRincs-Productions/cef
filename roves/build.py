@@ -513,7 +513,10 @@ def use_prebuilt_objects(out_dir, objects):
       if not filename.endswith('.ninja'):
         continue
       path = os.path.join(root, filename)
-      with open(path, encoding='utf-8', newline='') as source:
+      # surrogateescape: some generated Ninja files are not UTF-8 (Linux), and
+      # their bytes must be written back unchanged.
+      with open(path, encoding='utf-8', errors='surrogateescape',
+                newline='') as source:
         original = source.readlines()
       lines = []
       skip_bindings = False
@@ -532,7 +535,8 @@ def use_prebuilt_objects(out_dir, objects):
             continue
         lines.append(line)
       if len(lines) != len(original):
-        with open(path, 'w', encoding='utf-8', newline='') as target:
+        with open(path, 'w', encoding='utf-8', errors='surrogateescape',
+                  newline='') as target:
           target.writelines(lines)
   if remaining:
     raise RuntimeError('Missing Ninja producer edges for %d objects: %s' %
