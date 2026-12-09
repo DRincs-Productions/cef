@@ -153,7 +153,8 @@ jobs:
           NAME: ${{ needs.link.outputs.name }}
         run: |
           tag="roves-package-${VARIANT}-${PLATFORM}-${GITHUB_RUN_NUMBER}"
-          zip="$(ls dist/*.zip dist/*.tar.gz 2>/dev/null)"
+          zip="$(ls dist/*.zip dist/*.tar.gz 2>/dev/null || true)"
+          [ -n "$zip" ] || { echo "::error::no archive in dist"; ls -la dist; exit 1; }
           sha256sum "$zip" | sed 's#dist/##' > dist/SHA256SUMS.txt
           gh release create "$tag" "$zip" dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
