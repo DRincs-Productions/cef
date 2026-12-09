@@ -368,6 +368,15 @@ def cef_rs_layout(distrib_dir, out_dir, tag):
     (shutil.copytree if os.path.isdir(src) else shutil.copy2)(
         src, os.path.join(target, name))
 
+  if PLATFORM == 'linux':
+    # make_distrib copies the binaries as linked; symbol_level=0 still leaves
+    # the symbol tables. Upstream CEF ships them stripped, and so does Roves.
+    for name in sorted(os.listdir(target)):
+      path = os.path.join(target, name)
+      if os.path.isfile(path) and (name == 'chrome-sandbox' or '.so' in name):
+        subprocess.check_call(['strip', '--strip-unneeded', path])
+        log('stripped %s (%d bytes)' % (name, os.path.getsize(path)))
+
   # cef_binary_<cef version>+g<hash>+chromium-<version>_<platform>_minimal; the
   # CEF version comes from the branch, e.g. 154.0.80-package.3679 on a CI
   # branch, so it is matched loosely (only the Chromium version is used).

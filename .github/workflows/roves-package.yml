@@ -10,15 +10,15 @@
 # Started by pushing roves/package (Chrome bootstrap, Windows) or
 # roves/package-content (content-only bootstrap, roves_content_bootstrap=true),
 # roves/package-linux, roves/package-macos (Chrome bootstrap), or by hand for
-# any platform.
-# By hand, objects-run-id skips the compile jobs and links the objects of an
+# any platform. A push to roves/package-relink-<platform>-<run id> (or by
+# hand, objects-run-id) skips the compile jobs and links the objects of that
 # earlier run (kept 3 days): the same source and GN args, a fix to the link or
 # packaging step only.
 name: Roves CEF package (sharded)
 
 on:
   push:
-    branches: [roves/package, roves/package-content, roves/package-linux, roves/package-macos]
+    branches: [roves/package, roves/package-content, roves/package-linux, roves/package-macos, 'roves/package-relink-*']
   workflow_dispatch:
     inputs:
       platform:
@@ -43,16 +43,16 @@ env:
   GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || '' }}
   VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || 'chrome' }}
   OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
-  PLATFORM: ${{ (inputs.platform == 'linux' || github.ref_name == 'roves/package-linux') && 'linux' || (inputs.platform == 'macos' || github.ref_name == 'roves/package-macos') && 'macos' || 'windows' }}
+  PLATFORM: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos' || 'windows' }}
   # cef-rs folder suffix of the archive, and the build output folder.
-  TARGET: ${{ (inputs.platform == 'linux' || github.ref_name == 'roves/package-linux') && 'linux-x86_64' || (inputs.platform == 'macos' || github.ref_name == 'roves/package-macos') && 'macos-aarch64' || 'windows-x86_64' }}
-  OUT_CONFIG: ${{ (inputs.platform == 'macos' || github.ref_name == 'roves/package-macos') && 'Release_GN_arm64' || 'Release_GN_x64' }}
+  TARGET: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux-x86_64' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-aarch64' || 'windows-x86_64' }}
+  OUT_CONFIG: ${{ (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'Release_GN_arm64' || 'Release_GN_x64' }}
 
 jobs:
   compile:
     name: package shard ${{ matrix.shard }}/20
-    if: ${{ inputs.objects-run-id == '' }}
-    runs-on: ${{ (inputs.platform == 'linux' || github.ref_name == 'roves/package-linux') && 'ubuntu-24.04' || (inputs.platform == 'macos' || github.ref_name == 'roves/package-macos') && 'macos-26' || 'windows-2025' }}
+    if: ${{ inputs.objects-run-id == '' && !startsWith(github.ref_name, 'roves/package-relink-') }}
+    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 355
     strategy:
       fail-fast: false
@@ -88,8 +88,8 @@ jobs:
 
   link:
     needs: compile
-    if: ${{ !cancelled() && (needs.compile.result == 'success' || inputs.objects-run-id != '') }}
-    runs-on: ${{ (inputs.platform == 'linux' || github.ref_name == 'roves/package-linux') && 'ubuntu-24.04' || (inputs.platform == 'macos' || github.ref_name == 'roves/package-macos') && 'macos-26' || 'windows-2025' }}
+    if: ${{ !cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
+    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 355
     outputs:
       name: ${{ steps.build.outputs.name }}
@@ -103,6 +103,10 @@ jobs:
         if: runner.os != 'Windows'
         with:
           python-version: '3.12'
+      - name: Objects of an earlier run (roves/package-relink-<platform>-<run id>)
+        if: startsWith(github.ref_name, 'roves/package-relink-')
+        shell: bash
+        run: echo "OBJECTS_RUN_ID=${GITHUB_REF_NAME##*-}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8.0.2
         with:
           pattern: package-objects-${{ env.PLATFORM }}-*
