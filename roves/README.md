@@ -94,6 +94,13 @@ make_distrib copies the framework out of `cefclient.app`, so that is the
 target there). Linux and macOS archives are tar.gz to keep file modes and the
 framework symlinks.
 
+A push to `roves/package-relink-<platform>-<run id>` links the objects of
+an earlier run without compiling (a fix to the link or packaging step). A
+push to `roves/package-resume-<platform>-<run id>` compiles only the shards
+whose objects that run did not upload and links both sets (objects are kept
+3 days). macOS compiles at most 5 shards at a time: GitHub dropped queued
+arm64 jobs beyond the available runners ("not acquired by Runner").
+
 The build is a release build without ThinLTO and PGO (`is_official_build`
 false, `dcheck_always_on=false`, `symbol_level=0`), so the final link only
 links. `libcef_static` lists `//tools/v8_context_snapshot` in `data_deps`
