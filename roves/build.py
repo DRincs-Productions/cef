@@ -637,7 +637,7 @@ def explain_missing_inputs(src, out_dir, env):
   directory = '//' + path.replace('\\', '/')
   for target in PACKAGE_TARGETS:
     for label in ('//cef:%s' % target, '//sandbox/linux:%s' % target):
-      out = subprocess.run([gn, 'path', out_dir, label, directory],
+      out = subprocess.run([gn, 'path', '--with-data', out_dir, label, directory],
                            cwd=src, env=env, capture_output=True, text=True,
                            errors='replace')
       if out.stdout.strip():
