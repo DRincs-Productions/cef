@@ -15,7 +15,8 @@
 # earlier run (kept 3 days): the same source and GN args, a fix to the link or
 # packaging step only. A push to roves/package-resume-<platform>-<run id>
 # compiles only the shards whose objects that earlier run did not upload (for
-# example after macOS runners were not available) and links both sets.
+# example after macOS runners were not available); the others are copied into
+# the new run, so a later resume can name that run.
 # macOS compiles at most 5 shards at a time: queued arm64 jobs beyond the
 # account's macOS runners were dropped ("not acquired by Runner").
 name: Roves CEF package (sharded)
@@ -58,6 +59,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      done: ${{ steps.plan.outputs.done }}
       resume: ${{ steps.plan.outputs.resume }}
     steps:
       - name: Shards to compile
@@ -76,7 +78,32 @@ jobs:
           fi
           shards="$(for s in $(seq 1 20); do echo "$done" | grep -qx "$s" || echo "$s"; done | paste -sd, -)"
           echo "shards=[$shards]" >> "$GITHUB_OUTPUT"
+          echo "done=[$(echo "$done" | grep . | paste -sd, -)]" >> "$GITHUB_OUTPUT"
           echo "resume=$resume" >> "$GITHUB_OUTPUT"
+
+  # Resume: copy the objects the earlier run already has into this run, so
+  # this run holds every shard and a later resume only needs this run's id.
+  carry:
+    name: reuse shard ${{ matrix.shard }}/20
+    needs: plan
+    if: ${{ needs.plan.outputs.resume != '' && needs.plan.outputs.done != '[]' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.done) }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: package-objects-${{ env.PLATFORM }}-${{ matrix.shard }}
+          path: package-objects
+          run-id: ${{ needs.plan.outputs.resume }}
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-objects-${{ env.PLATFORM }}-${{ matrix.shard }}
+          path: package-objects/
+          if-no-files-found: error
+          retention-days: 3
 
   compile:
     name: package shard ${{ matrix.shard }}/20
@@ -118,8 +145,8 @@ jobs:
           retention-days: 30
 
   link:
-    needs: [plan, compile]
-    if: ${{ !cancelled() && needs.plan.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
+    needs: [plan, carry, compile]
+    if: ${{ !cancelled() && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
     runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 355
     outputs:
@@ -144,14 +171,6 @@ jobs:
           merge-multiple: true
           path: ${{ env.ROVES_CEF_WORK_DIR }}-objects
           run-id: ${{ env.OBJECTS_RUN_ID || github.run_id }}
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v8.0.2
-        if: needs.plan.outputs.resume != ''
-        with:
-          pattern: package-objects-${{ env.PLATFORM }}-*
-          merge-multiple: true
-          path: ${{ env.ROVES_CEF_WORK_DIR }}-objects
-          run-id: ${{ needs.plan.outputs.resume }}
           github-token: ${{ github.token }}
       - name: Link and make the distribution
         id: build
