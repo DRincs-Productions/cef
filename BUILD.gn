@@ -1959,6 +1959,18 @@ if (is_mac) {
       deps += [ ":cef_framework_angle_binaries" ]
     }
 
+    if (!roves_compile_only) {
+      # Roves: the paks (resources.pak, chrome_100/200_percent.pak and
+      # <locale>.lproj/locale.pak). On macOS //chrome:packed_resources is made
+      # of bundle_data targets (copy_data_to_bundle, as for Chrome's
+      # chrome_framework_resources), and GN collects bundle_data only through
+      # deps/public_deps, never through data_deps: since libcef_static lists
+      # it in data_deps (see there) it must be added to the framework here.
+      # bundle_deps reach only the create_bundle step, not the framework's
+      # compiles, so no object waits for the repack actions.
+      bundle_deps = [ "//chrome:packed_resources" ]
+    }
+
     configs += [
       ":libcef_autogen_config",
       ":libcef_includes_config",

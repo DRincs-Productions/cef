@@ -407,6 +407,31 @@ def cef_rs_layout(distrib_dir, out_dir, tag):
   return target, name
 
 
+# Files CefInitialize needs in the macOS framework's Resources: the shared
+# resource packs and the en-US locale, which macOS keeps in en.lproj
+# (locales_as_apple_outputs, ui/base/resource/resource_bundle_mac.mm).
+MAC_FRAMEWORK_RESOURCES = (
+    'icudtl.dat',
+    'resources.pak',
+    'chrome_100_percent.pak',
+    'chrome_200_percent.pak',
+    'en.lproj/locale.pak',
+)
+
+
+def check_mac_framework(folder):
+  """Fail if the staged framework lacks the resource packs or en-US locale:
+  roves-build dry run 48996649648 shipped a framework without them and
+  CefInitialize failed at startup."""
+  resources = os.path.join(folder, 'Chromium Embedded Framework.framework',
+                           'Resources')
+  missing = [name for name in MAC_FRAMEWORK_RESOURCES
+             if not os.path.isfile(os.path.join(resources, name))]
+  if missing:
+    sys.exit('the framework in %s lacks %s' % (folder, ', '.join(missing)))
+  log('framework resources present: %s' % ', '.join(MAC_FRAMEWORK_RESOURCES))
+
+
 def archive_dir(folder, path):
   """Zip on Windows; tar.gz elsewhere, which keeps the executable bits and the
   framework symlinks that zipfile would lose."""
@@ -823,6 +848,8 @@ def main():
   out_dir = os.path.join(work_dir, 'out')
   os.makedirs(out_dir, exist_ok=True)
   target, name = cef_rs_layout(find_distrib(work_dir), out_dir, tag)
+  if PLATFORM == 'mac':
+    check_mac_framework(target)
   zip_path = os.path.join(
       out_dir, name + args.package_suffix + CEF_RS_DIR[len('cef'):] +
       ('.zip' if IS_WIN else '.tar.gz'))

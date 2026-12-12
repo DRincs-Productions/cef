@@ -106,7 +106,24 @@ false, `dcheck_always_on=false`, `symbol_level=0`), so the final link only
 links. `libcef_static` lists `//tools/v8_context_snapshot` in `data_deps`
 rather than `deps`: as a dependency on an action it made every CEF object
 wait for the snapshot generator, which needs most of Chromium compiled and
-linked, and the shard with CEF's objects ran out of time.
+linked, and the shard with CEF's objects ran out of time. It lists
+`//chrome:packed_resources` in `data_deps` for the same reason (its repack
+inputs reach most of Blink).
+
+On macOS that alone ships a framework without paks (roves dry run
+48996649648: `CefInitialize` found no en-US locale). There the paks are
+`bundle_data` targets (`copy_data_to_bundle`, as Chrome's
+`chrome_framework_resources` uses them), and GN collects `bundle_data` only
+through `deps`/`public_deps`, never through `data_deps`; upstream CEF gets
+them into the framework through its `deps` entry on libcef_static. So
+`cef_framework` names `//chrome:packed_resources` in `bundle_deps`, which
+the `mac_framework_bundle` template gives only to the `create_bundle` step:
+the framework's and libcef_static's objects do not wait for the repacks.
+After the cef-rs layout, `--package-objects` on macOS fails unless the
+framework's `Resources` holds `icudtl.dat`, `resources.pak`,
+`chrome_100_percent.pak`, `chrome_200_percent.pak` and
+`en.lproj/locale.pak` (macOS names the en-US locale `en`;
+`MAC_FRAMEWORK_RESOURCES` in `build.py`).
 
 ## Build machine
 
