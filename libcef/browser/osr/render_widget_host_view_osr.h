@@ -326,6 +326,14 @@ class CefRenderWidgetHostViewOSR
 
  private:
   void SetFrameRate();
+
+  // Roves: capture limit of |video_consumer_|. External begin frames already
+  // pace the page, so there it is half a frame: jitter never drops one.
+  base::TimeDelta MinCapturePeriod() const;
+
+  // Roves: display time of the external begin frame requested at |now|.
+  base::TimeTicks ExternalBeginFrameTime(base::TimeTicks now,
+                                         base::TimeDelta interval);
   bool SetScreenInfo();
   bool SetViewBounds();
   bool SetRootLayerSize(bool force);
@@ -409,6 +417,7 @@ class CefRenderWidgetHostViewOSR
   viz::StubBeginFrameSource begin_frame_source_;
   uint64_t begin_frame_number_ = viz::BeginFrameArgs::kStartingFrameNumber;
   bool begin_frame_pending_ = false;
+  base::TimeTicks external_begin_frame_time_;
 
   bool use_shared_texture_ = false;
   bool sync_frame_rate_ = false;

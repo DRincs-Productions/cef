@@ -671,7 +671,7 @@ def explain_missing_inputs(src, out_dir, env):
                '%0A'.join(out.stdout.strip().splitlines()[:40])))
 
 
-def run_package_link(work_dir, prebuilt, force_clean):
+def run_package_link(work_dir, prebuilt, force_clean, recompile=''):
   """Link the distribution from the shards' objects and make the minimal
   binary distribution (make_distrib.py), without archive or docs. Only the
   steps that are not object compiles run here: Rust crates, resources, the
@@ -680,6 +680,14 @@ def run_package_link(work_dir, prebuilt, force_clean):
   src, env = prepare_verify(work_dir, force_clean, package=True)
   out_dir = os.path.join(src, 'out', OUT_CONFIG)
   objects = package_objects(src, out_dir, env)
+  if recompile:
+    # Relink of an earlier run after changing a few sources: their objects
+    # keep their Ninja edges and are compiled here.
+    again = [o for o in objects if re.search(recompile, o)]
+    if not again:
+      raise RuntimeError('--recompile matches no object: ' + recompile)
+    log('compiled again: ' + ', '.join(again))
+    objects = [o for o in objects if o not in set(again)]
   missing = [o for o in objects if not os.path.isfile(os.path.join(prebuilt, o))]
   if missing:
     raise RuntimeError('%d objects missing from the shards: %s' %
@@ -779,6 +787,9 @@ def main():
   package_inputs.add_argument('--package-objects', metavar='DIR',
                               help='Link the distribution from the objects of '
                               'all shards and make the cef-rs zip.')
+  parser.add_argument('--recompile', metavar='REGEX', default='',
+                      help='With --package-objects: compile the matching '
+                      'objects here instead of taking them from DIR.')
   parser.add_argument('--package-objects-out', metavar='DIR',
                       default='package-objects',
                       help='Where --package-shard copies its objects.')
@@ -840,7 +851,7 @@ def main():
 
   if args.package_objects:
     run_package_link(work_dir, os.path.abspath(args.package_objects),
-                     args.force_clean)
+                     args.force_clean, args.recompile)
   else:
     run_automate(work_dir, official=not args.dev,
                  force_clean=args.force_clean)

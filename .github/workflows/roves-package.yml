@@ -175,7 +175,12 @@ jobs:
       - name: Link and make the distribution
         id: build
         shell: pwsh
-        run: python roves/build.py --package-objects "${{ env.ROVES_CEF_WORK_DIR }}-objects" --package-suffix "_${{ env.VARIANT }}"
+        run: |
+          # Relink branches only: regex of the objects to compile again here, for a
+          # change to a few sources (every source including a changed header).
+          $list = 'roves/relink-recompile.txt'
+          $extra = if ('${{ github.ref_name }}'.StartsWith('roves/package-relink-') -and (Test-Path $list)) { @('--recompile', (Get-Content -Raw $list).Trim()) } else { @() }
+          python roves/build.py --package-objects "${{ env.ROVES_CEF_WORK_DIR }}-objects" --package-suffix "_${{ env.VARIANT }}" @extra
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: roves-cef-${{ env.VARIANT }}-${{ env.ARCHIVE_TARGET }}

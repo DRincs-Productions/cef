@@ -15,6 +15,8 @@
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/notimplemented.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/trace_event/trace_event.h"
 #include "cc/base/switches.h"
@@ -64,6 +66,24 @@ namespace {
 const size_t kMaxDamageRects = 10;
 
 const float kDefaultScaleFactor = 1.0;
+
+// Roves: deadline of external begin frames, in percent of the frame interval.
+// 0 (default, upstream behaviour) lets viz draw at once, without waiting for
+// the page's new frame.
+int ExternalBeginFrameDeadlinePercent() {
+  static const int percent = [] {
+    int value = 0;
+    if (!base::StringToInt(
+            base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+                "roves-begin-frame-deadline"),
+            &value) ||
+        value < 0 || value > 100) {
+      return 0;
+    }
+    return value;
+  }();
+  return percent;
+}
 
 display::ScreenInfo ScreenInfoFrom(const CefScreenInfo& src) {
   display::ScreenInfo screenInfo;
@@ -1187,9 +1207,17 @@ void CefRenderWidgetHostViewOSR::SendExternalBeginFrame() {
   }
   begin_frame_pending_ = true;
 
-  base::TimeTicks frame_time = base::TimeTicks::Now();
-  base::TimeTicks deadline = base::TimeTicks();
-  base::TimeDelta interval = viz::BeginFrameArgs::DefaultInterval();
+  // Roves: the real frame interval (windowless_frame_rate) instead of 60 Hz.
+  const base::TimeDelta interval =
+      frame_rate_threshold_us_ > 0
+          ? base::Microseconds(frame_rate_threshold_us_)
+          : viz::BeginFrameArgs::DefaultInterval();
+  const base::TimeTicks frame_time =
+      ExternalBeginFrameTime(base::TimeTicks::Now(), interval);
+  base::TimeTicks deadline;
+  if (const int percent = ExternalBeginFrameDeadlinePercent()) {
+    deadline = frame_time + interval * percent / 100;
+  }
 
   viz::BeginFrameArgs begin_frame_args = viz::BeginFrameArgs::Create(
       BEGINFRAME_FROM_HERE, begin_frame_source_.source_id(),
@@ -1572,7 +1600,7 @@ void CefRenderWidgetHostViewOSR::UpdateFrameRate() {
   SetFrameRate();
 
   if (video_consumer_) {
-    video_consumer_->SetFrameRate(base::Microseconds(frame_rate_threshold_us_));
+    video_consumer_->SetFrameRate(MinCapturePeriod());
   }
 
   // Notify the guest hosts if any.
@@ -1725,8 +1753,37 @@ void CefRenderWidgetHostViewOSR::SetFrameRate() {
   }
 
   if (video_consumer_) {
-    video_consumer_->SetFrameRate(base::Microseconds(frame_rate_threshold_us_));
+    video_consumer_->SetFrameRate(MinCapturePeriod());
   }
+}
+
+base::TimeDelta CefRenderWidgetHostViewOSR::MinCapturePeriod() const {
+  const base::TimeDelta period = base::Microseconds(frame_rate_threshold_us_);
+  return external_begin_frame_enabled_ ? period / 2 : period;
+}
+
+base::TimeTicks CefRenderWidgetHostViewOSR::ExternalBeginFrameTime(
+    base::TimeTicks now,
+    base::TimeDelta interval) {
+  // The host asks at every display refresh, but the request reaches this
+  // thread with jitter, and requestAnimationFrame() reports this time to the
+  // page. Keep it on the display's cadence: requests are only ever late, so an
+  // earlier one is the better reference, and lateness is followed slowly
+  // (refresh rate rounding, a new phase).
+  base::TimeTicks time = now;
+  if (!external_begin_frame_time_.is_null()) {
+    const base::TimeDelta elapsed = now - external_begin_frame_time_;
+    const int intervals = base::ClampRound(elapsed / interval);
+    if (intervals >= 1 && intervals <= 8) {
+      const base::TimeTicks expected =
+          external_begin_frame_time_ + interval * intervals;
+      if (now > expected) {
+        time = expected + (now - expected) / 32;
+      }
+    }
+  }
+  external_begin_frame_time_ = time;
+  return time;
 }
 
 bool CefRenderWidgetHostViewOSR::SetScreenInfo() {
