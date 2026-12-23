@@ -1,0 +1,1 @@
+obj/cef/.*/(browser_platform_delegate_osr|host_display_client_osr|render_widget_host_view_osr|touch_handle_drawable_osr|touch_selection_controller_client_osr|video_consumer_osr|web_contents_view_osr)\.obj$
