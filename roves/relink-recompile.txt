@@ -1,0 +1,1 @@
+^obj/cc/(base/base/features|paint/paint/filter_operations)\.obj$
