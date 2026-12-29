@@ -1,0 +1,1 @@
+^obj/(cc/(base/base/features|paint/paint/filter_operations)|headless/headless_browser/headless_browser_impl|cef/libcef_static/main_runner)\.obj$
