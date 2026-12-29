@@ -1328,7 +1328,7 @@ source_set("libcef_static") {
     data_deps += [ "//tools/v8_context_snapshot" ]
   }
 
-  if (!roves_compile_only && !roves_content_bootstrap) {
+  if (!roves_compile_only) {
     # Roves: the paks are runtime files, as in //chrome:chrome_dll. As deps
     # (repack actions whose inputs reach blink_core.lib through
     # //components/headless/command_handler) they made every libcef_static
@@ -1337,7 +1337,7 @@ source_set("libcef_static") {
     if (!defined(data_deps)) {
       data_deps = []
     }
-    data_deps += [ "//chrome:packed_resources" ]
+    data_deps += [ roves_packed_resources ]
   }
 
   if (use_aura) {
@@ -1705,6 +1705,127 @@ if (is_win) {
 #
 # Resource grit/pack targets.
 #
+
+if (roves_content_bootstrap) {
+  # Roves: the packs RovesMainDelegate::InitializeResourceBundle() loads, under
+  # the names of Chrome's (make_distrib.py and the loader keep them), with only
+  # the resources of //content, Blink, //ui and CEF: the lists of Headless
+  # (//headless:resource_pack_data, resource_pack_strings) plus the 200% images,
+  # Views, the locales and CEF's own packs. No WebUI page and no browser string.
+  template("roves_repack") {
+    repack(target_name) {
+      forward_variables_from(invoker, "*")
+      if (is_mac) {
+        copy_data_to_bundle = true
+      } else {
+        mark_as_data = true
+      }
+    }
+  }
+
+  if (is_mac) {
+    _roves_paks_dir = "$root_gen_dir/roves_repack"
+  } else {
+    _roves_paks_dir = root_out_dir
+  }
+
+  roves_repack("roves_paks_extra") {
+    output = "$_roves_paks_dir/resources.pak"
+    sources = [
+      "$root_gen_dir/cef/cef_resources.pak",
+      "$root_gen_dir/components/components_resources.pak",
+      "$root_gen_dir/content/browser/devtools/devtools_resources.pak",
+      "$root_gen_dir/content/content_resources.pak",
+      "$root_gen_dir/mojo/public/js/mojo_bindings_resources.pak",
+      "$root_gen_dir/net/net_resources.pak",
+      "$root_gen_dir/services/device/public/cpp/usb/usb_ids_resources.pak",
+      "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
+      "$root_gen_dir/third_party/blink/public/resources/inspector_overlay_resources.pak",
+      "$root_gen_dir/third_party/blink/public/strings/permission_element_generated_strings.pak",
+    ]
+    deps = [
+      ":cef_resources",
+      "//components/resources:components_resources",
+      "//content:content_resources",
+      "//content/browser/devtools:devtools_resources",
+      "//mojo/public/js:resources",
+      "//net:net_resources",
+      "//services/device/public/cpp/usb:usb_ids_resources",
+      "//third_party/blink/public:devtools_inspector_resources",
+      "//third_party/blink/public:resources",
+      "//third_party/blink/public/strings:permission_element_generated_strings",
+    ]
+  }
+
+  foreach(_percent,
+          [
+            "100",
+            "200",
+          ]) {
+    roves_repack("roves_paks_${_percent}_percent") {
+      output = "$_roves_paks_dir/chrome_${_percent}_percent.pak"
+      sources = [
+        "$root_gen_dir/components/components_resources_${_percent}_percent.pak",
+        "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_${_percent}_percent.pak",
+        "$root_gen_dir/ui/resources/ui_resources_${_percent}_percent.pak",
+        "$root_gen_dir/ui/views/resources/views_resources_${_percent}_percent.pak",
+      ]
+      deps = [
+        "//components/resources:components_scaled_resources",
+        "//third_party/blink/public:scaled_resources_${_percent}_percent",
+        "//ui/resources",
+        "//ui/views/resources",
+      ]
+    }
+  }
+
+  repack_locales("roves_paks_locales") {
+    input_locales = platform_pak_locales
+    output_dir = "$_roves_paks_dir/locales"
+    if (is_mac) {
+      output_locales = locales_as_apple_outputs
+      copy_data_to_bundle = true
+    } else {
+      output_locales = platform_pak_locales
+      mark_as_data = true
+    }
+    source_patterns = [
+      "$root_gen_dir/cef/cef_strings_",
+      "$root_gen_dir/components/strings/components_branded_strings_",
+      "$root_gen_dir/components/strings/components_strings_",
+      "$root_gen_dir/device/bluetooth/strings/bluetooth_strings_",
+      "$root_gen_dir/services/strings/services_strings_",
+      "$root_gen_dir/third_party/blink/public/strings/blink_strings_",
+      "$root_gen_dir/third_party/blink/public/strings/permission_element_strings_",
+      "$root_gen_dir/ui/strings/app_locale_settings_",
+      "$root_gen_dir/ui/strings/auto_image_annotation_strings_",
+      "$root_gen_dir/ui/strings/ax_strings_",
+      "$root_gen_dir/ui/strings/ui_strings_",
+    ]
+    deps = [
+      ":cef_strings",
+      "//components/strings:components_branded_strings",
+      "//components/strings:components_strings",
+      "//device/bluetooth/strings",
+      "//services/strings",
+      "//third_party/blink/public/strings",
+      "//third_party/blink/public/strings:permission_element_strings",
+      "//ui/strings:app_locale_settings",
+      "//ui/strings:auto_image_annotation_strings",
+      "//ui/strings:ax_strings",
+      "//ui/strings:ui_strings",
+    ]
+  }
+
+  group("roves_paks") {
+    public_deps = [
+      ":roves_paks_100_percent",
+      ":roves_paks_200_percent",
+      ":roves_paks_extra",
+      ":roves_paks_locales",
+    ]
+  }
+}
 
 # Included in locales/*.pak via //chrome/chrome_repack_locales.gni.
 grit_strings("cef_strings") {
@@ -2128,7 +2249,7 @@ if (is_mac) {
       # it in data_deps (see there) it must be added to the framework here.
       # bundle_deps reach only the create_bundle step, not the framework's
       # compiles, so no object waits for the repack actions.
-      bundle_deps = [ "//chrome:packed_resources" ]
+      bundle_deps = [ roves_packed_resources ]
     }
 
     configs += [

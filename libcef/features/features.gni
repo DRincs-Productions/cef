@@ -14,3 +14,9 @@ declare_args() {
   # see ROVES_CHANGES.md in the Roves Chromium fork, change 11.
   roves_content_bootstrap = false
 }
+# Roves: the resource packs shipped next to libcef.
+if (roves_content_bootstrap) {
+  roves_packed_resources = "//cef:roves_paks"
+} else {
+  roves_packed_resources = "//chrome:packed_resources"
+}
