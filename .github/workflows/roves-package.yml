@@ -18,7 +18,9 @@
 # packaging step only. A push to roves/package-resume-<platform>-<run id>
 # compiles only the shards whose objects that earlier run did not upload (for
 # example after macOS runners were not available); the others are copied into
-# the new run, so a later resume can name that run.
+# the new run, so a later resume can name that run. For the pgo and content
+# variants write the variant before the run id
+# (roves/package-relink-windows-pgo-<run id>), so GN gets the same args.
 # macOS compiles at most 5 shards at a time: queued arm64 jobs beyond the
 # account's macOS runners were dropped ("not acquired by Runner").
 name: Roves CEF package (sharded)
@@ -47,8 +49,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || github.ref_name == 'roves/package-pgo' && 'chrome_pgo_phase=2' || '' }}
-  VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || github.ref_name == 'roves/package-pgo' && 'pgo' || 'chrome' }}
+  GN_DEFINES: ${{ contains(github.ref_name, 'content') && 'roves_content_bootstrap=true' || contains(github.ref_name, 'pgo') && 'chrome_pgo_phase=2' || '' }}
+  VARIANT: ${{ contains(github.ref_name, 'content') && 'content' || contains(github.ref_name, 'pgo') && 'pgo' || 'chrome' }}
   OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
   PLATFORM: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos' || 'windows' }}
   # cef-rs folder suffix of the archive, and the build output folder.

@@ -98,7 +98,9 @@ A push to `roves/package-relink-<platform>-<run id>` links the objects of
 an earlier run without compiling (a fix to the link or packaging step). A
 push to `roves/package-resume-<platform>-<run id>` compiles only the shards
 whose objects that run did not upload and copies the others into the new
-run, so a later resume names the newest run (objects are kept 3 days). macOS compiles at most 5 shards at a time: GitHub dropped queued
+run, so a later resume names the newest run (objects are kept 3 days). For the
+`pgo` and `content` variants put the variant before the run id
+(`roves/package-relink-windows-pgo-<run id>`), so the link gets the same GN args. macOS compiles at most 5 shards at a time: GitHub dropped queued
 arm64 jobs beyond the available runners ("not acquired by Runner").
 
 The build is a release build without ThinLTO and PGO (`is_official_build`
