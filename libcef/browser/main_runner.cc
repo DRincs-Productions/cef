@@ -75,7 +75,11 @@ bool CefMainRunner::Initialize(CefSettings* settings,
   if (exit_code_ != content::RESULT_CODE_NORMAL_EXIT) {
     // Some exit codes are used to exit early, but are otherwise a normal
     // result. Don't log for those codes.
-    if (!IsNormalResultCode(static_cast<ResultCode>(exit_code_))) {
+    // The content bootstrap has none of Chrome's.
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+    if (!IsNormalResultCode(static_cast<ResultCode>(exit_code_)))
+#endif
+    {
       LOG(ERROR) << "ContentMainRun failed with exit code " << exit_code_;
     }
     return false;
