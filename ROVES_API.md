@@ -80,10 +80,23 @@ The code is in the Chromium fork (`gpu: record and precompile Graphite
 pipeline keys for Roves`, `ROVES_CHANGES.md` change 6). It is not yet
 measured in the Roves player.
 
+### `--roves-begin-frame-deadline=<percent>`
+
+Only with external begin frames (`CefWindowInfo::external_begin_frame_enabled`).
+How long viz waits for the page's new frame before drawing, in percent of the
+frame interval (0-100). `0` (default) is upstream's behaviour: a null deadline,
+so viz draws at once and the page's frame of this request can miss it.
+
 ## Behaviour that differs from upstream without a new API
 
 These change what a page or an embedder sees, though no API was added:
 
+- External begin frames carry the real interval (`windowless_frame_rate`, which
+  the host sets to the display's refresh rate) instead of a fixed 60 Hz, and a
+  frame time kept on that cadence. Upstream stamps the moment the request
+  reaches the browser UI thread, so the `requestAnimationFrame` timestamp
+  jitters (measured on a 60 Hz display: 13-21 ms between frames). The capture
+  limit is half that interval, so it never drops a requested frame.
 - **Not in the build (checked against `ninja -t inputs libcef`):** WebXR
   devices and the OpenXR runtime (the WebXR API stays and reports no device),
   mDNS and local device discovery, media remoting, paint preview, the RAR

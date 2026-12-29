@@ -35,7 +35,7 @@ jobs:
     # to 5 days, GitHub-hosted ones 6 hours.
     timeout-minutes: ${{ vars.ROVES_CEF_RUNNER == 'self-hosted' && 4320 || 355 }}
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
 
       - name: Install Windows SDK 10.0.28000
         # GitHub-hosted runners have 10.0.26100; Chromium 154 needs 10.0.28000.
@@ -88,7 +88,7 @@ jobs:
           if ('${{ inputs.force_clean }}' -eq 'true') { $args += '--force-clean' }
           python roves/build.py @args
 
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ steps.build.outputs.name }}_windows_x86_64
           path: ${{ steps.build.outputs.zip }}
@@ -97,7 +97,7 @@ jobs:
 
       - name: Publish the release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2.2.1
+        uses: softprops/action-gh-release@v3.0.5
         with:
           name: ${{ steps.build.outputs.name }}
           body: |

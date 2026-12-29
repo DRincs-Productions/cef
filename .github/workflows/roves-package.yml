@@ -1,107 +1,228 @@
 # Builds the Roves CEF distribution for cef-rs (CEF_PATH) on GitHub-hosted
-# Windows runners, in two passes: a full libcef does not fit one runner
-# (4 cores, 6 hours), so the object files of the minimal distribution are
+# runners (Windows x64, Linux x64 or macOS arm64, native builds), in two
+# passes: a full libcef does not fit one runner (3-4 cores, 6 hours), so the object files of the minimal distribution are
 # compiled in shards (roves/build.py --package-shard I/N) and uploaded; one
 # more job restores them, links, runs make_distrib.py and zips the result in
-# the cef-rs layout. Release build without ThinLTO/PGO (is_official_build is
-# false). The zip is attached to a draft GitHub Release for testing in the
-# Roves player; publishing a draft stays a manual decision.
-# Started by pushing roves/package (Chrome bootstrap) or roves/package-content
-# (content-only bootstrap, roves_content_bootstrap=true), or by hand.
-name: Roves CEF package (Windows x64, sharded)
+# the cef-rs layout (zip on Windows, tar.gz on Linux and macOS). Release build
+# without ThinLTO/PGO (is_official_build is false). The archive is attached to a public pre-release (never "latest") so the
+# Roves player CI can download it for testing; the PDBs with function names
+# (symbol_level=0 still links with /DEBUG) are a separate artifact.
+# Started by pushing roves/package (Chrome bootstrap, Windows) or
+# roves/package-content (content-only bootstrap, roves_content_bootstrap=true),
+# roves/package-pgo (Chrome bootstrap, Windows, Chrome's PGO profiles without
+# ThinLTO: chrome_pgo_phase=2), roves/package-linux, roves/package-macos
+# (Chrome bootstrap), or by hand for
+# any platform. A push to roves/package-relink-<platform>-<run id> (or by
+# hand, objects-run-id) skips the compile jobs and links the objects of that
+# earlier run (kept 3 days): the same source and GN args, a fix to the link or
+# packaging step only. A push to roves/package-resume-<platform>-<run id>
+# compiles only the shards whose objects that earlier run did not upload (for
+# example after macOS runners were not available); the others are copied into
+# the new run, so a later resume can name that run.
+# macOS compiles at most 5 shards at a time: queued arm64 jobs beyond the
+# account's macOS runners were dropped ("not acquired by Runner").
+name: Roves CEF package (sharded)
 
 on:
   push:
-    branches: [roves/package, roves/package-content]
+    branches: [roves/package, roves/package-content, roves/package-pgo, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        type: choice
+        options: [windows, linux, macos]
+        default: windows
+      objects-run-id:
+        description: Link the objects of this earlier run instead of compiling
+        required: false
+        default: ''
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
-  group: roves-cef-package-${{ github.ref_name }}
+  group: roves-cef-package-${{ github.ref_name }}-${{ inputs.platform }}
   cancel-in-progress: true
 
 env:
-  GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || '' }}
-  VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || 'chrome' }}
+  GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || github.ref_name == 'roves/package-pgo' && 'chrome_pgo_phase=2' || '' }}
+  VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || github.ref_name == 'roves/package-pgo' && 'pgo' || 'chrome' }}
+  OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
+  PLATFORM: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos' || 'windows' }}
+  # cef-rs folder suffix of the archive, and the build output folder.
+  ARCHIVE_TARGET: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux-x86_64' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-aarch64' || 'windows-x86_64' }}
+  OUT_CONFIG: ${{ (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'Release_GN_arm64' || 'Release_GN_x64' }}
 
 jobs:
-  compile:
-    name: package shard ${{ matrix.shard }}/20
-    runs-on: windows-2025
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON('[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]') }}
+  plan:
+    if: ${{ inputs.objects-run-id == '' && !startsWith(github.ref_name, 'roves/package-relink-') }}
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      done: ${{ steps.plan.outputs.done }}
+      resume: ${{ steps.plan.outputs.resume }}
     steps:
-      - uses: actions/checkout@v4.2.2
-      - uses: ./.github/actions/roves-windows-setup
-      - name: Compile a shard of the distribution objects
-        shell: pwsh
-        run: python roves/build.py --package-shard ${{ matrix.shard }}/20 --package-objects-out package-objects
-      - uses: actions/upload-artifact@v4
+      - name: Shards to compile
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          resume=""
+          case "$GITHUB_REF_NAME" in roves/package-resume-*) resume="${GITHUB_REF_NAME##*-}" ;; esac
+          done=""
+          if [ -n "$resume" ]; then
+            done="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$resume/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.expired | not) | .name' | sed -n "s/^package-objects-$PLATFORM-//p")"
+            echo "::notice::objects reused from run $resume: shards $(echo $done)"
+          fi
+          shards="$(for s in $(seq 1 20); do echo "$done" | grep -qx "$s" || echo "$s"; done | paste -sd, -)"
+          echo "shards=[$shards]" >> "$GITHUB_OUTPUT"
+          echo "done=[$(echo "$done" | grep . | paste -sd, -)]" >> "$GITHUB_OUTPUT"
+          echo "resume=$resume" >> "$GITHUB_OUTPUT"
+
+  # Resume: copy the objects the earlier run already has into this run, so
+  # this run holds every shard and a later resume only needs this run's id.
+  carry:
+    name: reuse shard ${{ matrix.shard }}/20
+    needs: plan
+    if: ${{ needs.plan.outputs.resume != '' && needs.plan.outputs.done != '[]' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.done) }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
         with:
-          name: package-objects-${{ matrix.shard }}
+          name: package-objects-${{ env.PLATFORM }}-${{ matrix.shard }}
+          path: package-objects
+          run-id: ${{ needs.plan.outputs.resume }}
+          github-token: ${{ github.token }}
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-objects-${{ env.PLATFORM }}-${{ matrix.shard }}
           path: package-objects/
           if-no-files-found: error
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+
+  compile:
+    name: package shard ${{ matrix.shard }}/20
+    needs: plan
+    if: ${{ needs.plan.outputs.shards != '[]' }}
+    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 5 || 20 }}
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/roves-windows-setup
+        if: runner.os == 'Windows'
+      - uses: ./.github/actions/roves-unix-setup
+        if: runner.os != 'Windows'
+      - uses: actions/setup-python@v6
+        if: runner.os != 'Windows'
+        with:
+          python-version: '3.12'
+      - name: Compile a shard of the distribution objects
+        shell: pwsh
+        run: python roves/build.py --package-shard ${{ matrix.shard }}/20 --package-objects-out package-objects
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: package-objects-${{ env.PLATFORM }}-${{ matrix.shard }}
+          path: package-objects/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: package-ninja-log-${{ matrix.shard }}
-          path: ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/.ninja_log
+          name: package-ninja-log-${{ env.PLATFORM }}-${{ matrix.shard }}
+          path: ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/${{ env.OUT_CONFIG }}/.ninja_log
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30
 
   link:
-    needs: compile
-    runs-on: windows-2025
+    needs: [plan, carry, compile]
+    if: ${{ !cancelled() && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
+    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 355
     outputs:
       name: ${{ steps.build.outputs.name }}
     steps:
-      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/roves-windows-setup
-      - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows'
+      - uses: ./.github/actions/roves-unix-setup
+        if: runner.os != 'Windows'
+      - uses: actions/setup-python@v6
+        if: runner.os != 'Windows'
         with:
-          pattern: package-objects-*
+          python-version: '3.12'
+      - name: Objects of an earlier run (roves/package-relink-<platform>-<run id>)
+        if: startsWith(github.ref_name, 'roves/package-relink-')
+        shell: bash
+        run: echo "OBJECTS_RUN_ID=${GITHUB_REF_NAME##*-}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: package-objects-${{ env.PLATFORM }}-*
           merge-multiple: true
           path: ${{ env.ROVES_CEF_WORK_DIR }}-objects
+          run-id: ${{ env.OBJECTS_RUN_ID || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Link and make the distribution
         id: build
         shell: pwsh
-        run: python roves/build.py --package-objects "${{ env.ROVES_CEF_WORK_DIR }}-objects" --package-suffix "_${{ env.VARIANT }}"
-      - uses: actions/upload-artifact@v4
+        run: |
+          # Relink branches only: regex of the objects to compile again here, for a
+          # change to a few sources (every source including a changed header).
+          $list = 'roves/relink-recompile.txt'
+          $extra = if ('${{ github.ref_name }}'.StartsWith('roves/package-relink-') -and (Test-Path $list)) { @('--recompile', (Get-Content -Raw $list).Trim()) } else { @() }
+          python roves/build.py --package-objects "${{ env.ROVES_CEF_WORK_DIR }}-objects" --package-suffix "_${{ env.VARIANT }}" @extra
+      - uses: actions/upload-artifact@v7.0.2
         with:
-          name: roves-cef-${{ env.VARIANT }}-windows-x86_64
+          name: roves-cef-${{ env.VARIANT }}-${{ env.ARCHIVE_TARGET }}
           path: ${{ steps.build.outputs.zip }}
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v7.0.2
+        if: runner.os == 'Windows'
+        with:
+          name: roves-cef-${{ env.VARIANT }}-windows-x86_64-pdb
+          path: |
+            ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/libcef.dll.pdb
+            ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/chrome_elf.dll.pdb
+            ${{ env.ROVES_CEF_WORK_DIR }}/chromium/src/out/Release_GN_x64/bootstrap.exe.pdb
+          if-no-files-found: warn
+          retention-days: 14
 
   release:
     needs: link
+    if: ${{ !cancelled() && needs.link.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
-          name: roves-cef-${{ env.VARIANT }}-windows-x86_64
+          name: roves-cef-${{ env.VARIANT }}-${{ env.ARCHIVE_TARGET }}
           path: dist
-      - name: Create a draft release with the zip
+      - name: Create a pre-release with the archive
         env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ needs.link.outputs.name }}
         run: |
-          tag="roves-package-${VARIANT}-${GITHUB_RUN_NUMBER}"
-          zip="$(ls dist/*.zip)"
+          tag="roves-package-${VARIANT}-${PLATFORM}-${GITHUB_RUN_NUMBER}"
+          zip="$(ls dist/*.zip dist/*.tar.gz 2>/dev/null || true)"
+          [ -n "$zip" ] || { echo "::error::no archive in dist"; ls -la dist; exit 1; }
           sha256sum "$zip" | sed 's#dist/##' > dist/SHA256SUMS.txt
           gh release create "$tag" "$zip" dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "$NAME ($VARIANT, test build $GITHUB_RUN_NUMBER)" \
-            --notes "Roves CEF minimal distribution for Windows x64, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO/PGO, from $GITHUB_SHA (run $GITHUB_RUN_ID). Draft for testing in the Roves player; not published."
-          echo "::notice::draft release $tag with $(basename "$zip")"
+            --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "$NAME ($VARIANT, $ARCHIVE_TARGET, test build $GITHUB_RUN_NUMBER)" \
+            --notes "Roves CEF minimal distribution for $ARCHIVE_TARGET, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO (PGO only in the pgo variant), from $GITHUB_SHA (run $GITHUB_RUN_ID). Pre-release for testing in the Roves player."
+          echo "::notice::pre-release $tag with $(basename "$zip")"
