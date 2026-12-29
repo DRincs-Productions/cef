@@ -9,7 +9,9 @@
 # (symbol_level=0 still links with /DEBUG) are a separate artifact.
 # Started by pushing roves/package (Chrome bootstrap, Windows) or
 # roves/package-content (content-only bootstrap, roves_content_bootstrap=true),
-# roves/package-linux, roves/package-macos (Chrome bootstrap), or by hand for
+# roves/package-pgo (Chrome bootstrap, Windows, Chrome's PGO profiles without
+# ThinLTO: chrome_pgo_phase=2), roves/package-linux, roves/package-macos
+# (Chrome bootstrap), or by hand for
 # any platform. A push to roves/package-relink-<platform>-<run id> (or by
 # hand, objects-run-id) skips the compile jobs and links the objects of that
 # earlier run (kept 3 days): the same source and GN args, a fix to the link or
@@ -23,7 +25,7 @@ name: Roves CEF package (sharded)
 
 on:
   push:
-    branches: [roves/package, roves/package-content, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
+    branches: [roves/package, roves/package-content, roves/package-pgo, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
   workflow_dispatch:
     inputs:
       platform:
@@ -45,8 +47,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || '' }}
-  VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || 'chrome' }}
+  GN_DEFINES: ${{ github.ref_name == 'roves/package-content' && 'roves_content_bootstrap=true' || github.ref_name == 'roves/package-pgo' && 'chrome_pgo_phase=2' || '' }}
+  VARIANT: ${{ github.ref_name == 'roves/package-content' && 'content' || github.ref_name == 'roves/package-pgo' && 'pgo' || 'chrome' }}
   OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
   PLATFORM: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos' || 'windows' }}
   # cef-rs folder suffix of the archive, and the build output folder.
@@ -222,5 +224,5 @@ jobs:
           gh release create "$tag" "$zip" dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "$NAME ($VARIANT, $ARCHIVE_TARGET, test build $GITHUB_RUN_NUMBER)" \
-            --notes "Roves CEF minimal distribution for $ARCHIVE_TARGET, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO/PGO, from $GITHUB_SHA (run $GITHUB_RUN_ID). Pre-release for testing in the Roves player."
+            --notes "Roves CEF minimal distribution for $ARCHIVE_TARGET, laid out for cef-rs (extract it into CEF_PATH). Variant: $VARIANT. Release build without ThinLTO (PGO only in the pgo variant), from $GITHUB_SHA (run $GITHUB_RUN_ID). Pre-release for testing in the Roves player."
           echo "::notice::pre-release $tag with $(basename "$zip")"

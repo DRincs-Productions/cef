@@ -201,6 +201,9 @@ def prepare_verify(work_dir, force_clean, package=False):
                           ' roves_compile_only=true')
   log('GN_DEFINES=%s' % env['GN_DEFINES'])
   cmd = automate_cmd(work_dir, force_clean) + ['--no-build', '--no-distrib']
+  if 'chrome_pgo_phase=2' in env['GN_DEFINES'].split():
+    # Chrome's profiles (C++ and V8 builtins) for this Chromium version.
+    cmd.append('--with-pgo-profiles')
   log(' '.join(cmd))
   subprocess.check_call(cmd, env=env)
 
