@@ -10,7 +10,8 @@
 # Started by pushing roves/package (Chrome bootstrap, Windows) or
 # roves/package-content (content-only bootstrap, roves_content_bootstrap=true),
 # roves/package-pgo (Chrome bootstrap, Windows, Chrome's PGO profiles without
-# ThinLTO: chrome_pgo_phase=2), roves/package-content-pgo (both), roves/package-linux, roves/package-macos
+# ThinLTO: chrome_pgo_phase=2), roves/package-content-pgo (both; with -linux or -macos appended for the
+# other platforms), roves/package-linux, roves/package-macos
 # (Chrome bootstrap), or by hand for
 # any platform. A push to roves/package-relink-<platform>-<run id> (or by
 # hand, objects-run-id) skips the compile jobs and links the objects of that
@@ -27,7 +28,7 @@ name: Roves CEF package (sharded)
 
 on:
   push:
-    branches: [roves/package, roves/package-content, roves/package-pgo, roves/package-content-pgo, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
+    branches: [roves/package, roves/package-content, roves/package-pgo, roves/package-content-pgo, roves/package-content-pgo-linux, roves/package-content-pgo-macos, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
   workflow_dispatch:
     inputs:
       platform:
