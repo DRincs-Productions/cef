@@ -72,6 +72,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           resume=""
           case "$GITHUB_REF_NAME" in roves/package-resume-*) resume="${GITHUB_REF_NAME##*-}" ;; esac
@@ -81,7 +82,12 @@ jobs:
               --jq '.artifacts[] | select(.expired | not) | .name' | sed -n "s/^package-objects-$PLATFORM-//p")"
             echo "::notice::objects reused from run $resume: shards $(echo $done)"
           fi
-          shards="$(for s in $(seq 1 20); do echo "$done" | grep -qx "$s" || echo "$s"; done | paste -sd, -)"
+          # A head commit message with [first shard] compiles only shard 1 (CEF's own
+          # objects, where a platform's compile errors show up) and links nothing; then
+          # a resume branch naming that run compiles the others.
+          last=20
+          case "$HEAD_MESSAGE" in *'[first shard]'*) last=1 ;; esac
+          shards="$(for s in $(seq 1 $last); do echo "$done" | grep -qx "$s" || echo "$s"; done | paste -sd, -)"
           echo "shards=[$shards]" >> "$GITHUB_OUTPUT"
           echo "done=[$(echo "$done" | grep . | paste -sd, -)]" >> "$GITHUB_OUTPUT"
           echo "resume=$resume" >> "$GITHUB_OUTPUT"
@@ -151,7 +157,7 @@ jobs:
 
   link:
     needs: [plan, carry, compile]
-    if: ${{ !cancelled() && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
+    if: ${{ !cancelled() && !contains(github.event.head_commit.message || '', '[first shard]') && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
     runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 355
     outputs:

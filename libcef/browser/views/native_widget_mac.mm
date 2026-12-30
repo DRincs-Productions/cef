@@ -8,15 +8,19 @@
 #include "cef/include/views/cef_window_delegate.h"
 #include "cef/libcef/browser/views/ns_window.h"
 #include "cef/libcef/browser/views/window_impl.h"
+#include "cef/libcef/features/features.h"
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 #include "chrome/browser/apps/app_shim/app_shim_host_mac.h"
 #include "chrome/browser/apps/app_shim/app_shim_manager_mac.h"
 #import "chrome/browser/ui/cocoa/browser_window_command_handler.h"
 #import "chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.h"
 #include "chrome/browser/ui/views/frame/browser_native_widget_mac.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#endif
 #import "components/remote_cocoa/app_shim/native_widget_ns_window_bridge.h"
 #import "ui/views/cocoa/native_widget_mac_ns_window_host.h"
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 namespace {
 
 AppShimHost* GetHostForBrowser(BrowserWindowInterface* browser) {
@@ -28,6 +32,7 @@ AppShimHost* GetHostForBrowser(BrowserWindowInterface* browser) {
 }
 
 }  // namespace
+#endif  // !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 
 CefNativeWidgetMac::CefNativeWidgetMac(
     views::internal::NativeWidgetDelegate* delegate,
@@ -49,8 +54,10 @@ void CefNativeWidgetMac::ValidateUserInterfaceItem(
     return;
   }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   return BrowserNativeWidgetMac::ValidateUserInterfaceItem(
       browser_view_->browser(), tag, result);
+#endif
 }
 
 bool CefNativeWidgetMac::WillExecuteCommand(
@@ -61,9 +68,13 @@ bool CefNativeWidgetMac::WillExecuteCommand(
     return false;
   }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return false;
+#else
   return BrowserNativeWidgetMac::WillExecuteCommand(
       browser_view_->browser(), command, window_open_disposition,
       is_before_first_responder);
+#endif
 }
 
 bool CefNativeWidgetMac::ExecuteCommand(
@@ -74,9 +85,13 @@ bool CefNativeWidgetMac::ExecuteCommand(
     return false;
   }
 
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  return false;
+#else
   return BrowserNativeWidgetMac::ExecuteCommand(
       browser_view_->browser(), command, window_open_disposition,
       is_before_first_responder);
+#endif
 }
 
 NativeWidgetMacNSWindow* CefNativeWidgetMac::CreateNSWindow(
@@ -121,18 +136,22 @@ void CefNativeWidgetMac::OnWindowFullscreenTransitionStart() {
   views::NativeWidgetMac::OnWindowFullscreenTransitionStart();
   if (IsCefWindowInitialized()) {
     window_delegate_->OnWindowFullscreenTransition(window_, false);
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
     if (browser_view_) {
       browser_view_->FullscreenStateChanging();
     }
+#endif
   }
 }
 
 void CefNativeWidgetMac::OnWindowFullscreenTransitionComplete() {
   views::NativeWidgetMac::OnWindowFullscreenTransitionComplete();
   if (IsCefWindowInitialized()) {
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
     if (browser_view_) {
       browser_view_->FullscreenStateChanged();
     }
+#endif
     window_delegate_->OnWindowFullscreenTransition(window_, true);
   }
 }
@@ -147,6 +166,7 @@ void CefNativeWidgetMac::OnWindowInitialized() {
     return;
   }
 
+#if !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
   // From BrowserNativeWidgetMac::OnWindowInitialized.
   if (auto* bridge = GetInProcessNSWindowBridge()) {
     bridge->SetCommandDispatcher([[ChromeCommandDispatcherDelegate alloc] init],
@@ -159,6 +179,7 @@ void CefNativeWidgetMac::OnWindowInitialized() {
       initialized_ = true;
     }
   }
+#endif  // !BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
 }
 
 bool CefNativeWidgetMac::IsCefWindowInitialized() const {
