@@ -34,7 +34,12 @@
 #include "cef/libcef/common/values_impl.h"
 #include "cef/libcef/features/features.h"
 #if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+#include "cef/libcef/common/app_manager.h"
+#include "content/public/browser/content_browser_client.h"
+#include "content/public/browser/renderer_preferences_util.h"
+#include "content/public/common/content_client.h"
 #include "content/shell/browser/shell_file_select_helper.h"
+#include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
 #else
 #include "chrome/browser/file_select_helper.h"
 #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
@@ -221,6 +226,22 @@ CefRefPtr<AlloyBrowserHostImpl> AlloyBrowserHostImpl::CreateInternal(
   CefRefPtr<AlloyBrowserHostImpl> browser = new AlloyBrowserHostImpl(
       settings, client, web_contents, browser_info, opener, request_context,
       std::move(platform_delegate));
+
+#if BUILDFLAG(ROVES_CONTENT_BOOTSTRAP)
+  // What Chrome's renderer_preferences_util.cc reads from the system and the
+  // profile: text rendering (ClearType), navigator.languages, focus ring.
+  auto* prefs = web_contents->GetMutableRendererPrefs();
+#if !BUILDFLAG(IS_MAC)
+  content::UpdateFontRendererPreferencesFromSystemSettings(prefs);
+#endif
+  prefs->accept_languages =
+      CefAppManager::Get()->GetContentClient()->browser()->GetAcceptLangs(
+          web_contents->GetBrowserContext());
+  prefs->focus_ring_color = BUILDFLAG(IS_MAC) ? SkColorSetRGB(0x00, 0x5F, 0xCC)
+                                              : SkColorSetRGB(0x10, 0x10, 0x10);
+  web_contents->SyncRendererPrefs();
+#endif
+
   browser->InitializeBrowser();
 
   if (!browser->CreateHostWindow()) {

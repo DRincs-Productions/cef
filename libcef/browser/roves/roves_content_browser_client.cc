@@ -40,9 +40,11 @@
 #include "content/public/browser/web_contents.h"
 #include "components/embedder_support/user_agent_utils.h"
 #include "content/public/common/content_switches.h"
+#include "net/http/http_util.h"
 #include "net/ssl/ssl_cert_request_info.h"
 #include "net/ssl/ssl_private_key.h"
 #include "ui/base/ui_base_switches.h"
+#include "ui/native_theme/native_theme.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "third_party/blink/public/mojom/loader/resource_load_info.mojom-shared.h"
 
@@ -407,6 +409,18 @@ void RovesContentBrowserClient::OverrideWebPreferences(
   }
 
   web_contents->SetPageBaseBackgroundColor(base_background_color);
+
+  // prefers-color-scheme and forced colors follow the system, as in
+  // chrome_content_browser_client.cc for a browser without its own theme.
+  const auto* theme = ui::NativeTheme::GetInstanceForWeb();
+  prefs->preferred_color_scheme =
+      theme->preferred_color_scheme() ==
+              ui::NativeTheme::PreferredColorScheme::kDark
+          ? blink::mojom::PreferredColorScheme::kDark
+          : blink::mojom::PreferredColorScheme::kLight;
+  prefs->preferred_root_scrollbar_color_scheme = prefs->preferred_color_scheme;
+  prefs->in_forced_colors =
+      theme->forced_colors() != ui::ColorProviderKey::ForcedColors::kNone;
 }
 
 void RovesContentBrowserClient::WillCreateURLLoaderFactory(
@@ -616,12 +630,13 @@ std::string RovesContentBrowserClient::GetAcceptLangs(
     const std::string value =
         CefString(&cef_context->settings().accept_language_list).ToString();
     if (!value.empty()) {
-      return value;
+      return net::HttpUtil::ExpandLanguageList(value);
     }
   }
   const std::string global =
       CefString(&CefContext::Get()->settings().accept_language_list).ToString();
-  return global.empty() ? std::string("en-US,en") : global;
+  return global.empty() ? std::string("en-US,en")
+                        : net::HttpUtil::ExpandLanguageList(global);
 }
 
 std::string RovesContentBrowserClient::GetProduct() {

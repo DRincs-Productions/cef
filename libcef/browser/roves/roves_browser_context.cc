@@ -22,6 +22,7 @@
 #include "headless/lib/browser/headless_browser_context_options.h"
 #include "headless/lib/browser/headless_client_hints_controller_delegate.h"
 #include "headless/lib/browser/headless_request_context_manager.h"
+#include "net/http/http_util.h"
 
 RovesBrowserContext::RovesBrowserContext(
     const CefRequestContextSettings& settings)
@@ -70,7 +71,7 @@ void RovesBrowserContext::Initialize() {
   const std::string accept_language =
       CefString(&settings_.accept_language_list).ToString();
   if (!accept_language.empty()) {
-    params.accept_language = accept_language;
+    params.accept_language = net::HttpUtil::ExpandLanguageList(accept_language);
   }
   options_ = std::make_unique<headless::HeadlessBrowserContextOptions>(
       main_parts->headless_options(), std::move(params));

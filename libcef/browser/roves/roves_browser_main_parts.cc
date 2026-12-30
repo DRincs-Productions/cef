@@ -21,6 +21,7 @@
 #include "content/public/browser/content_browser_client.h"
 #include "content/public/common/content_client.h"
 #include "content/public/common/result_codes.h"
+#include "net/http/http_util.h"
 #include "ui/color/color_provider_manager.h"
 #include "ui/display/screen.h"
 #include "ui/native_theme/native_theme.h"
@@ -145,8 +146,8 @@ int RovesBrowserMainParts::PreMainMessageLoopRun() {
 
   const auto& cef_settings = CefContext::Get()->settings();
   headless_options_.incognito_mode = cef_settings.cache_path.length == 0;
-  headless_options_.accept_language =
-      CefString(&cef_settings.accept_language_list).ToString();
+  headless_options_.accept_language = net::HttpUtil::ExpandLanguageList(
+      CefString(&cef_settings.accept_language_list).ToString());
   // embedder_support honours --user-agent and the CEF product switch.
   headless_options_.user_agent =
       embedder_support::GetUserAgent();

@@ -74,10 +74,6 @@ Decision GetDecision(PermissionType type) {
       return prompt(CEF_PERMISSION_TYPE_LOCAL_FONTS);
     case PermissionType::CAPTURED_SURFACE_CONTROL:
       return prompt(CEF_PERMISSION_TYPE_CAPTURED_SURFACE_CONTROL);
-    case PermissionType::KEYBOARD_LOCK:
-      return prompt(CEF_PERMISSION_TYPE_KEYBOARD_LOCK);
-    case PermissionType::POINTER_LOCK:
-      return prompt(CEF_PERMISSION_TYPE_POINTER_LOCK);
     case PermissionType::WEB_APP_INSTALLATION:
       return prompt(CEF_PERMISSION_TYPE_WEB_APP_INSTALLATION);
     case PermissionType::LOCAL_NETWORK_ACCESS:
@@ -90,6 +86,8 @@ Decision GetDecision(PermissionType type) {
     // heuristics there (installed or engaged sites); a packaged game is the
     // only site of its player, and this keeps its saves from eviction.
     case PermissionType::MIDI:
+    case PermissionType::KEYBOARD_LOCK:
+    case PermissionType::POINTER_LOCK:
     case PermissionType::CLIPBOARD_SANITIZED_WRITE:
     case PermissionType::WAKE_LOCK_SCREEN:
     case PermissionType::SENSORS:
