@@ -86,7 +86,7 @@ jobs:
           # objects, where a platform's compile errors show up) and links nothing; then
           # a resume branch naming that run compiles the others.
           last=20
-          case "$HEAD_MESSAGE" in *'[first shard]'*) last=1 ;; esac
+          case "$HEAD_MESSAGE" in *'[first shard]'*) [ -n "$resume" ] || last=1 ;; esac
           shards="$(for s in $(seq 1 $last); do echo "$done" | grep -qx "$s" || echo "$s"; done | paste -sd, -)"
           echo "shards=[$shards]" >> "$GITHUB_OUTPUT"
           echo "done=[$(echo "$done" | grep . | paste -sd, -)]" >> "$GITHUB_OUTPUT"
@@ -157,7 +157,7 @@ jobs:
 
   link:
     needs: [plan, carry, compile]
-    if: ${{ !cancelled() && !contains(github.event.head_commit.message || '', '[first shard]') && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
+    if: ${{ !cancelled() && (startsWith(github.ref_name, 'roves/package-resume-') || !contains(github.event.head_commit.message || '', '[first shard]')) && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
     runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
     timeout-minutes: 355
     outputs:
