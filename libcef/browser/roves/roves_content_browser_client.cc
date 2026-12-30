@@ -5,10 +5,14 @@
 
 #include "cef/libcef/browser/roves/roves_content_browser_client.h"
 
+#include <string>
 #include <tuple>
+#include <vector>
 
 #include "base/command_line.h"
+#include "base/no_destructor.h"
 #include "base/path_service.h"
+#include "base/strings/utf_string_conversions.h"
 #include "cef/include/wrapper/cef_library_loader.h"
 #include "cef/libcef/browser/browser_frame.h"
 #include "cef/libcef/browser/browser_host_base.h"
@@ -50,10 +54,95 @@
 
 
 #if BUILDFLAG(IS_WIN)
+#include <windows.h>
+
 #include "cef/libcef_dll/bootstrap/bootstrap_util_win.h"
+#include "ui/gfx/font_list.h"
 #endif
 
 namespace {
+
+#if BUILDFLAG(IS_WIN)
+// Chrome's default fonts, normally preferences registered by
+// chrome/browser/ui/prefs/prefs_tab_helper.cc with the values of
+// chrome/app/resources/locale_settings_win.grd. Only the values that differ from
+// Blink's own defaults are listed. A value with commas is a list: the first
+// installed font is used.
+struct DefaultFont {
+  blink::web_pref::ScriptFontFamilyMap blink::web_pref::WebPreferences::* map;
+  const char* script;
+  const char* family;
+};
+
+using Prefs = blink::web_pref::WebPreferences;
+
+constexpr DefaultFont kDefaultFonts[] = {
+    {&Prefs::cursive_font_family_map, "Zyyy", "Comic Sans MS"},
+    {&Prefs::math_font_family_map, "Zyyy", "Cambria Math"},
+    {&Prefs::fixed_font_family_map, "Arab", "Courier New"},
+    {&Prefs::sans_serif_font_family_map, "Arab", "Segoe UI"},
+    {&Prefs::fixed_font_family_map, "Cyrl", "Courier New"},
+    {&Prefs::fixed_font_family_map, "Grek", "Courier New"},
+    {&Prefs::standard_font_family_map, "Jpan",
+     "Noto Sans JP,Noto Sans CJK JP,Meiryo,Yu Gothic"},
+    {&Prefs::fixed_font_family_map, "Jpan", "BIZ UDGothic,MS Gothic"},
+    {&Prefs::serif_font_family_map, "Jpan",
+     "Noto Serif JP,Noto Serif CJK JP,Yu Mincho,MS PMincho"},
+    {&Prefs::sans_serif_font_family_map, "Jpan",
+     "Noto Sans JP,Noto Sans CJK JP,Meiryo,Yu Gothic"},
+    {&Prefs::standard_font_family_map, "Hang",
+     "Noto Sans KR,Noto Sans CJK KR,Malgun Gothic"},
+    {&Prefs::fixed_font_family_map, "Hang", "Gulimche"},
+    {&Prefs::serif_font_family_map, "Hang",
+     "Noto Serif KR,Noto Serif CJK KR,Batang"},
+    {&Prefs::sans_serif_font_family_map, "Hang",
+     "Noto Sans KR,Noto Sans CJK KR,Malgun Gothic"},
+    {&Prefs::cursive_font_family_map, "Hang", "Gungsuh"},
+    {&Prefs::standard_font_family_map, "Hans",
+     "Noto Sans SC,Noto Sans CJK SC,Microsoft YaHei"},
+    {&Prefs::fixed_font_family_map, "Hans", "NSimsun"},
+    {&Prefs::serif_font_family_map, "Hans",
+     "Noto Serif SC,Noto Serif CJK SC,Simsun"},
+    {&Prefs::sans_serif_font_family_map, "Hans",
+     "Noto Sans SC,Noto Sans CJK SC,Microsoft YaHei"},
+    {&Prefs::cursive_font_family_map, "Hans", "KaiTi"},
+    {&Prefs::standard_font_family_map, "Hant",
+     "Noto Sans TC,Noto Sans CJK TC,Microsoft JhengHei"},
+    {&Prefs::fixed_font_family_map, "Hant", "MingLiU"},
+    {&Prefs::serif_font_family_map, "Hant",
+     "Noto Serif TC,Noto Serif CJK TC,PMingLiU"},
+    {&Prefs::sans_serif_font_family_map, "Hant",
+     "Noto Sans TC,Noto Sans CJK TC,Microsoft JhengHei"},
+    {&Prefs::cursive_font_family_map, "Hant", "DFKai-SB"},
+    {&Prefs::standard_font_family_map, "Deva", "Nirmala UI"},
+    {&Prefs::fixed_font_family_map, "Deva", "Consolas"},
+    {&Prefs::serif_font_family_map, "Deva", "Nirmala UI"},
+    {&Prefs::sans_serif_font_family_map, "Deva", "Nirmala UI"},
+};
+
+void SetDefaultFonts(Prefs& prefs) {
+  // Looked up once: it asks the system which fonts are installed.
+  static const base::NoDestructor<std::vector<std::u16string>> families([] {
+    std::vector<std::u16string> result;
+    for (const DefaultFont& font : kDefaultFonts) {
+      result.push_back(base::UTF8ToUTF16(
+          gfx::FontList::FirstAvailableOrFirst(font.family)));
+    }
+    return result;
+  }());
+  size_t index = 0;
+  for (const DefaultFont& font : kDefaultFonts) {
+    (prefs.*font.map)[font.script] = (*families)[index++];
+  }
+
+  // Like Chrome, Consolas replaces Courier New only with ClearType.
+  UINT smoothing_type = 0;
+  ::SystemParametersInfo(SPI_GETFONTSMOOTHINGTYPE, 0, &smoothing_type, 0);
+  if (smoothing_type == FE_FONTSMOOTHINGCLEARTYPE) {
+    prefs.fixed_font_family_map[blink::web_pref::kCommonScript] = u"Consolas";
+  }
+}
+#endif  // BUILDFLAG(IS_WIN)
 
 class CefSelectClientCertificateCallbackImpl
     : public CefSelectClientCertificateCallback {
@@ -387,6 +476,9 @@ void RovesContentBrowserClient::OverrideWebPreferences(
     content::SiteInstance& main_frame_site,
     blink::web_pref::WebPreferences* prefs) {
   renderer_prefs::SetDefaultPrefs(*prefs);
+#if BUILDFLAG(IS_WIN)
+  SetDefaultFonts(*prefs);
+#endif
 
   SkColor base_background_color;
   auto browser = CefBrowserHostBase::GetBrowserForContents(web_contents);
