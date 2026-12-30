@@ -1085,7 +1085,7 @@ source_set("libcef_static") {
       "libcef/browser/permission_prompt.cc",
       "libcef/browser/permission_prompt.h",
 
-      # Chrome's task manager (//chrome/browser/task_manager); stub below.
+      # Chrome's task manager (//chrome/browser/task_manager); a content-level one below.
       "libcef/browser/task_manager_impl.cc",
       "libcef/browser/task_manager_impl.h",
 
