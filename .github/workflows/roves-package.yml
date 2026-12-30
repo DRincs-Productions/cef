@@ -10,7 +10,7 @@
 # Started by pushing roves/package (Chrome bootstrap, Windows) or
 # roves/package-content (content-only bootstrap, roves_content_bootstrap=true),
 # roves/package-pgo (Chrome bootstrap, Windows, Chrome's PGO profiles without
-# ThinLTO: chrome_pgo_phase=2), roves/package-linux, roves/package-macos
+# ThinLTO: chrome_pgo_phase=2), roves/package-content-pgo (both), roves/package-linux, roves/package-macos
 # (Chrome bootstrap), or by hand for
 # any platform. A push to roves/package-relink-<platform>-<run id> (or by
 # hand, objects-run-id) skips the compile jobs and links the objects of that
@@ -27,7 +27,7 @@ name: Roves CEF package (sharded)
 
 on:
   push:
-    branches: [roves/package, roves/package-content, roves/package-pgo, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
+    branches: [roves/package, roves/package-content, roves/package-pgo, roves/package-content-pgo, roves/package-linux, roves/package-macos, 'roves/package-relink-*', 'roves/package-resume-*']
   workflow_dispatch:
     inputs:
       platform:
@@ -49,8 +49,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GN_DEFINES: ${{ contains(github.ref_name, 'content') && 'roves_content_bootstrap=true' || contains(github.ref_name, 'pgo') && 'chrome_pgo_phase=2' || '' }}
-  VARIANT: ${{ contains(github.ref_name, 'content') && 'content' || contains(github.ref_name, 'pgo') && 'pgo' || 'chrome' }}
+  GN_DEFINES: ${{ contains(github.ref_name, 'content') && contains(github.ref_name, 'pgo') && 'roves_content_bootstrap=true chrome_pgo_phase=2' || contains(github.ref_name, 'content') && 'roves_content_bootstrap=true' || contains(github.ref_name, 'pgo') && 'chrome_pgo_phase=2' || '' }}
+  VARIANT: ${{ contains(github.ref_name, 'content') && contains(github.ref_name, 'pgo') && 'content-pgo' || contains(github.ref_name, 'content') && 'content' || contains(github.ref_name, 'pgo') && 'pgo' || 'chrome' }}
   OBJECTS_RUN_ID: ${{ inputs.objects-run-id }}
   PLATFORM: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'linux' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos' || 'windows' }}
   # cef-rs folder suffix of the archive, and the build output folder.
