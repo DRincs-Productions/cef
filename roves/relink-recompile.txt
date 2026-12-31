@@ -1,0 +1,1 @@
+^obj/cef/libcef_static/(roves_content_browser_client|roves_task_manager|roves_main_delegate)\.obj$
