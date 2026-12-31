@@ -120,7 +120,7 @@ jobs:
     name: package shard ${{ matrix.shard }}/20
     needs: plan
     if: ${{ needs.plan.outputs.shards != '[]' }}
-    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
+    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-latest' || 'windows-2025' }}
     timeout-minutes: 355
     strategy:
       fail-fast: false
@@ -158,7 +158,7 @@ jobs:
   link:
     needs: [plan, carry, compile]
     if: ${{ !cancelled() && (startsWith(github.ref_name, 'roves/package-resume-') || !contains(github.event.head_commit.message || '', '[first shard]')) && needs.plan.result != 'failure' && needs.carry.result != 'failure' && (needs.compile.result == 'success' || needs.compile.result == 'skipped') }}
-    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-26' || 'windows-2025' }}
+    runs-on: ${{ (inputs.platform == 'linux' || contains(github.ref_name, 'linux')) && 'ubuntu-24.04' || (inputs.platform == 'macos' || contains(github.ref_name, 'macos')) && 'macos-latest' || 'windows-2025' }}
     timeout-minutes: 355
     outputs:
       name: ${{ steps.build.outputs.name }}
