@@ -8,7 +8,10 @@
 #include "base/command_line.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/logging.h"
+#include "base/logging/logging_settings.h"
 #include "base/path_service.h"
+#include "base/strings/string_number_conversions.h"
 #include "cef/libcef/browser/main_runner.h"
 #include "cef/libcef/browser/roves/roves_browser_context.h"
 #include "cef/libcef/browser/roves/roves_content_browser_client.h"
@@ -32,8 +35,59 @@
 #if BUILDFLAG(IS_WIN)
 #include <windows.h>
 
+#include "base/win/windows_handle_util.h"
 #include "ui/base/resource/resource_bundle_win.h"
 #endif
+
+namespace {
+
+// Replaces logging::InitChromeLogging, which //chrome/common/logging_chrome.cc
+// provides in the Chrome bootstrap. Without it Chromium's default applies:
+// every message, the page's console included, in debug.log next to the
+// executable on Windows and on stderr elsewhere. A game wants neither, so
+// nothing is written unless asked: --log-file=<path> (CefSettings.log_file)
+// logs to that file, --enable-logging to stderr. Errors always reach stderr.
+void InitLogDestination(const base::CommandLine& command_line,
+                        const std::string& process_type) {
+  logging::LoggingSettings settings;
+  settings.logging_dest = logging::LOG_NONE;
+
+  if (process_type.empty()) {
+    const base::FilePath log_file =
+        command_line.GetSwitchValuePath(switches::kLogFile);
+    if (!log_file.empty()) {
+      settings.logging_dest = logging::LOG_TO_FILE;
+      settings.log_file_path = log_file.value();
+      settings.delete_old = logging::DELETE_OLD_LOG_FILE;
+    } else if (command_line.HasSwitch(switches::kEnableLogging)) {
+      settings.logging_dest = logging::LOG_TO_STDERR;
+    }
+  } else if (command_line.HasSwitch(switches::kEnableLogging)) {
+#if BUILDFLAG(IS_WIN)
+    // Sandboxed processes cannot open files: the browser process passes them a
+    // handle (ChildProcessLauncherHelper::PassLoggingSwitches). Duplicated as
+    // InitChromeLogging does, the logging code closes the one it gets.
+    uint32_t handle_value = 0;
+    HANDLE log_handle = nullptr;
+    if (command_line.GetSwitchValueASCII(switches::kEnableLogging) ==
+            "handle" &&
+        base::StringToUint(command_line.GetSwitchValueASCII(switches::kLogFile),
+                           &handle_value) &&
+        ::DuplicateHandle(::GetCurrentProcess(),
+                          base::win::Uint32ToHandle(handle_value),
+                          ::GetCurrentProcess(), &log_handle, 0,
+                          /*bInheritHandle=*/FALSE, DUPLICATE_SAME_ACCESS)) {
+      settings.logging_dest = logging::LOG_TO_FILE;
+      settings.log_file = log_handle;
+    }
+#else
+    settings.logging_dest = logging::LOG_TO_STDERR;
+#endif
+  }
+  logging::InitLogging(settings);
+}
+
+}  // namespace
 
 RovesMainDelegate::RovesMainDelegate(CefMainRunner* runner,
                                      CefSettings* settings,
@@ -74,6 +128,7 @@ std::optional<int> RovesMainDelegate::BasicStartupComplete() {
       application_, process_type, command_line);
 
   // Call as early as possible.
+  InitLogDestination(*command_line, process_type);
   main_delegate_util::InitLogging(command_line);
 
 #if BUILDFLAG(IS_MAC)
