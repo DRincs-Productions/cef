@@ -1784,6 +1784,10 @@ if (roves_content_bootstrap) {
     }
   }
 
+  # Without //components/strings: of its texts only those of browser parts that never
+  # run here (policies, reader mode, search engine choice) and of JavaScript dialogs,
+  # which the client shows, are referenced. What stays are the texts of page controls
+  # (form validation, date pickers, file inputs, media controls) and accessibility.
   repack_locales("roves_paks_locales") {
     input_locales = platform_pak_locales
     output_dir = "$_roves_paks_dir/locales"
@@ -1796,8 +1800,6 @@ if (roves_content_bootstrap) {
     }
     source_patterns = [
       "$root_gen_dir/cef/cef_strings_",
-      "$root_gen_dir/components/strings/components_branded_strings_",
-      "$root_gen_dir/components/strings/components_strings_",
       "$root_gen_dir/device/bluetooth/strings/bluetooth_strings_",
       "$root_gen_dir/services/strings/services_strings_",
       "$root_gen_dir/third_party/blink/public/strings/blink_strings_",
@@ -1809,8 +1811,6 @@ if (roves_content_bootstrap) {
     ]
     deps = [
       ":cef_strings",
-      "//components/strings:components_branded_strings",
-      "//components/strings:components_strings",
       "//device/bluetooth/strings",
       "//services/strings",
       "//third_party/blink/public/strings",
