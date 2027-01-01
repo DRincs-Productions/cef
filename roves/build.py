@@ -700,6 +700,11 @@ def run_package_link(work_dir, prebuilt, force_clean, recompile=''):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     shutil.copy2(os.path.join(prebuilt, relative), target)
   use_prebuilt_objects(out_dir, objects)
+  # ThinLTO: the code an earlier, interrupted link already generated.
+  cache = os.environ.get('ROVES_THINLTO_CACHE')
+  if cache and os.path.isdir(cache):
+    log('ThinLTO cache: %d files of an earlier link' % len(os.listdir(cache)))
+    shutil.move(cache, os.path.join(out_dir, 'thinlto-cache'))
   ninja = os.path.join(src, 'third_party', 'ninja', 'ninja' + EXE)
   if IS_WIN:
     # lld-link appends the _LINK_ environment variable to its command line:

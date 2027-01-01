@@ -2298,6 +2298,11 @@ if (is_mac) {
       ":libcef_includes_config",
     ]
 
+    # Like chrome.dll: without it a ThinLTO link runs at -O0. No effect when
+    # use_thin_lto is false.
+    configs -= [ "//build/config/compiler:thinlto_optimize_default" ]
+    configs += [ "//build/config/compiler:thinlto_optimize_max" ]
+
     if (is_win) {
       sources += includes_win + [
         "libcef_dll/libcef_dll.rc",
