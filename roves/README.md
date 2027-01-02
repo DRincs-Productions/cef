@@ -107,11 +107,12 @@ The build is a release build without ThinLTO and PGO (`is_official_build`
 false, `dcheck_always_on=false`, `symbol_level=0`), so the final link only
 links. The branch `roves/package-pgo` makes a Windows test variant with Chrome's
 PGO profiles (`chrome_pgo_phase=2`, which also turns on V8's builtins PGO); PGO
-is applied when each object is compiled, so it fits the shards. ThinLTO does
-not: it moves code generation into the link. The branch
-`roves/package-content-pgo-lto` tries it anyway (Windows): the link gets a
-larger page file and, if it runs out of time, a relink branch goes on from its
-ThinLTO cache (see the comment in `roves-package.yml`). `libcef_static` lists `//tools/v8_context_snapshot` in `data_deps`
+is applied when each object is compiled, so it fits the shards. ThinLTO moves
+code generation into the link. The branch `roves/package-content-pgo-lto` builds
+with both, and makes the package the Roves Windows player uses: on a
+GitHub-hosted runner the link took 78 minutes and 5 GB of page file (run
+53194854149). If it runs out of time, a relink branch goes on from its ThinLTO
+cache (see the comment in `roves-package.yml`). `libcef_static` lists `//tools/v8_context_snapshot` in `data_deps`
 rather than `deps`: as a dependency on an action it made every CEF object
 wait for the snapshot generator, which needs most of Chromium compiled and
 linked, and the shard with CEF's objects ran out of time. It lists
